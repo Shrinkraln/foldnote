@@ -128,17 +128,41 @@ public class WireChecks extends Instrumentation {
             Desk shell=new Desk(db);
             check(power.isInteractive(),"start with display on");
             check(shell.power("sleep").startsWith("ok: power  sleep"),"set sleep");
+            check(shell.power("now").startsWith("ok: power now")&&Prefs.mode(p)==Pace.Mode.SLEEP,"quick local, keep mode");
+            PendingIntent boost=null;
+            for(android.service.notification.StatusBarNotification item:ctx.getSystemService(NotificationManager.class).getActiveNotifications()){
+                if(item.getId()!=BotService.ID||item.getNotification().actions==null)continue;
+                for(Notification.Action action:item.getNotification().actions)
+                    if(action.title.toString().contains("加速"))boost=action.actionIntent;
+            }
+            check(boost!=null,"quick receive notification");
+            boost.send();
+            Thread.sleep(500);
+            check(BotService.running&&opened==1&&Prefs.mode(p)==Pace.Mode.SLEEP,"same worker after boost");
+            results.putString("quick","PASS terminal and ongoing notification, no restart or mode change");
             signal("turn-off");
             for(int i=0;i<450&&!BotService.statistics().contains("state      sleep");i++)Thread.sleep(200);
             check(!power.isInteractive()&&BotService.statistics().contains("state      sleep"),"sleep gate");
+            check(!shell.power("now").startsWith("ok:"),"cannot boost while asleep");
             int before=inbox;
             Thread.sleep(5500);
             String snapshot=shell.power(".v");
             check(before==inbox&&snapshot.contains("polls      "+before)&&snapshot.contains("state      sleep"),"no sleep polls");
             check(snapshot.contains("screen_off 0")&&!snapshot.contains(phrase)&&!snapshot.contains(SENDER),"session totals only");
+            check(snapshot.contains("wait       unlock")&&snapshot.contains("locked_on  0"),"lock stats");
             signal("turn-on");
+            for(int i=0;i<400&&!power.isInteractive();i++)Thread.sleep(200);
+            KeyguardManager k=ctx.getSystemService(KeyguardManager.class);
+            if(k.isKeyguardLocked()){
+                Thread.sleep(4000);
+                check(k.isKeyguardLocked()&&inbox==before&&BotService.statistics().contains("state      sleep"),"held while lit on lock screen");
+                check(!shell.power("now").startsWith("ok:"),"boost cannot skip keyguard");
+                results.putString("keyguard","PASS lit lock screen received no new polls, boost blocked");
+            }else results.putString("keyguard","SKIP emulator has no swipe lock screen");
+            signal("unlock");
             for(int i=0;i<500&&inbox==before;i++)Thread.sleep(200);
-            check(power.isInteractive()&&inbox>before&&BotService.running,"wake resumes");
+            check(power.isInteractive()&&!k.isKeyguardLocked()&&inbox>before&&BotService.running,"unlock resumes");
+            check(opened==1&&p.getString(Pace.KEY,"").equals("sleep"),"same session after unlock");
             results.putString("screen","PASS real emulator screen cycle, no requests during sleep, automatic resume");
         }finally{p.edit().putString(Pace.KEY,savedMode).commit();}
     }
@@ -194,8 +218,9 @@ public class WireChecks extends Instrumentation {
             for(int i=0;i<70&&(BotService.running||closed==0);i++)Thread.sleep(130);
             check(!BotService.running&&closed==1,"foreground pause");
             int stoppedAt=inbox;
+            ctx.startService(new Intent(ctx,BotService.class).setAction(BotService.QUICK));
             Thread.sleep(2300);
-            check(inbox==stoppedAt&&BotService.statistics().contains("stopped"),"pause stopped all polls");
+            check(inbox==stoppedAt&&BotService.statistics().contains("stopped")&&opened==1&&!BotService.running,"stale quick did not restart");
             if(offline)results.putString("offline","PASS no polls when offline, resumed on system callback");
             results.putString("weixin","PASS QR + validation, 1 pair, 1 CLI entry, 4 replies, no outsider or group, replay, pause");
             BotService.unlink(ctx);

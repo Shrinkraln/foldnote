@@ -48,6 +48,11 @@ public final class ConsoleUi extends Instrumentation {
             shot("start");
             runOnMainSync(()->{shell.fill("pe",false);shell.complete();});
             check(ui.panel.editor.getText().toString().equals("pending "),"tab");
+            dispatch("power now");
+            check(shell.log.screen.getLast().out.contains("未运行")&&!BotService.running,"no accidental launch");
+            dispatch("man power");
+            check(shell.log.screen.getLast().out.contains("now"),"power manual");
+            dispatch("history .c");
             dispatch("power sleep");
             check(Prefs.mode(p)==Pace.Mode.SLEEP,"sleep");
             dispatch("power 。v");

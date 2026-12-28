@@ -43,11 +43,13 @@ final class Desk {
     }
     String power(String option){
         android.content.SharedPreferences p=Prefs.of(book.getContextForQuery());
+        if(option.equals("now"))return BotService.prioritize();
         if(option.equals(".v"))return "power  "+Prefs.mode(p).id+"\n"+BotService.statistics();
-        if(!option.isEmpty()&&!p.edit().putString(Pace.KEY,option).commit())return "error: 无法保存模式";
+        if(!option.isEmpty()&&!option.equals(Prefs.mode(p).id)&&!p.edit().putString(Pace.KEY,option).commit())return "error: 无法保存模式";
         Pace.Mode current=Prefs.mode(p);
         return (option.isEmpty()?"":"ok: ")+"power  "+current.id+
-            "\n# "+current.description+"\n# 支付预记与定时邮件独立运行\n"+Pace.USAGE;
+            "\n# "+current.description+(current==Pace.Mode.LIVE?"":"\n# "+Pace.IDLE)+
+            "\n# 支付预记与定时邮件独立运行\n"+Pace.USAGE;
     }
     String status(String channel,long now){
         android.content.Context c=book.getContextForQuery();

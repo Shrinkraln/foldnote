@@ -102,7 +102,7 @@ final class Cli {
             Cli r=new Cli(Op.SESSION);r.title=head+(t.isEmpty()?"":" .c");return r;
         }
         if(head.equals("power")){
-            if(t.size()>1||(!t.isEmpty()&&!t.get(0).toLowerCase(Locale.ROOT).matches("eco|live|sleep|[.]v")))
+            if(t.size()>1||(!t.isEmpty()&&!t.get(0).toLowerCase(Locale.ROOT).matches("eco|live|sleep|now|[.]v")))
                 throw new Bad(Pace.USAGE);
             Cli r=new Cli(Op.POWER);r.title=t.isEmpty()?"":t.get(0).toLowerCase(Locale.ROOT);return r;
         }

@@ -18,7 +18,10 @@ final class Journal {
         }
         switch(req.op){
             case HELP:return req.help+(channel.equals("local")&&req.help.equals(Cli.HELP)?Terminal.LOCAL_HELP:"");
-            case POWER:return desk.power(req.title);
+            case POWER:
+                if(req.title.equals("now")&&!channel.equals("local"))
+                    return "error: power now 仅在本机使用。微信新指令会自动恢复快速收信。";
+                return desk.power(req.title);
             case STATUS:return desk.status(channel,now);
             case SESSION:return "error: "+Cli.first(text)+": 仅限本机终端\n# 微信无法访问本机输入历史或清除聊天记录";
             case ADD:return add(desk,channel,req,at,now);

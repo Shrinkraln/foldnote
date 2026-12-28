@@ -2,11 +2,11 @@ package io.qyh.wxbook;
 
 /** Scheduling for a single receiver, exclusively in elapsed milliseconds. */
 final class Pace {
-    static final long ACTIVE=75000, FOREVER=Long.MAX_VALUE;
+    static final long ACTIVE=75000, QUICK=120000, FOREVER=Long.MAX_VALUE;
     static final String KEY="wxPollMode", LEGACY="wxEconomy";
     enum Mode {
-        ECO("eco","省电","息屏空闲时多等 90 秒，满 5 分钟后等 180 秒，满 15 分钟后等 300 秒。亮屏结束额外等待。"),
-        SLEEP("sleep","息屏停收","配对后息屏不再发起收信，进行中的请求可结束。亮屏恢复，超过 10 分钟的指令不会执行。"),
+        ECO("eco","省电","锁屏或息屏空闲时，按 90、180、300 秒逐步延长等待。解锁即恢复。"),
+        SLEEP("sleep","息屏停收","配对后息屏或停在锁屏页时暂停新收信，解锁恢复。超过 10 分钟的指令不会执行。"),
         LIVE("live","实时","持续长轮询。息屏时仍尽快收信，可能增加耗电。");
         final String id,label,description;
         Mode(String id,String label,String desc){this.id=id;this.label=label;description=desc;}
@@ -15,10 +15,31 @@ final class Pace {
             return ECO;
         }
     }
-    static final String USAGE="usage: power [eco|sleep|live|.v]";
-    static final String MAN=USAGE+"\n  eco    息屏空闲等待 90 / 180 / 300 秒"+
-        "\n  sleep  息屏停收，亮屏恢复\n  live   持续长轮询\n  .v     查看收信计数和当前状态"+
-        "\n# sleep 下超过 10 分钟的指令不执行\n# 支付通知预记和邮件独立运行";
+    static final String USAGE="usage: power [eco|sleep|live|now|.v]";
+    static final String IDLE="解锁空闲满 2 分钟多等 8 秒，满 10 分钟多等 15 秒。";
+    static final String MAN=USAGE+"\n  eco    锁屏空闲等待 90 / 180 / 300 秒"+
+        "\n  sleep  锁屏停收，解锁恢复\n  live   持续长轮询\n  now    本机临时加速 2 分钟"+
+        "\n  .v     查看收信次数与剩余等待\n# eco / sleep  "+IDLE+
+        "\n# 收到新文字后恢复快速对话。网络重试仍生效。"+
+        "\n# 超过 10 分钟的指令不执行。支付预记、邮件独立。";
+    /** Only the lock screen and interactive state are observed, never the foreground app. */
+    static final class Screen {
+        enum State { OFF, LOCKED, OPEN }
+        State state;
+        long since;
+        boolean open(){return state==State.OPEN;}
+        void observe(long now,boolean interactive,boolean keyguard){
+            State next=!interactive?State.OFF:keyguard?State.LOCKED:State.OPEN;
+            // A notification lighting up the lock screen must not reset the idle period.
+            if(state==null||open()!=(next==State.OPEN))since=now;
+            state=next;
+        }
+        boolean prioritize(long now){
+            if(!open())return false;
+            since=now;
+            return true;
+        }
+    }
     int fastEmpty,failures;
     private long finished=-1,notBefore,lastActivity=-1;
 
@@ -41,15 +62,20 @@ final class Pace {
         int step=failures;failures=Math.min(failures+1,6);
         notBefore=now+Math.min(180000L,5000L<<step);
     }
-    // Reevaluate the same deadline on every signal. Neither screen nor network
-    // changes may restart an interval or defeat the independent retry floor.
-    long remaining(long now,Mode mode,boolean paired,long offSince){
-        if(paired&&offSince>=0&&mode==Mode.SLEEP)return FOREVER;
+    // Deadlines stay anchored to completion. Neither unlock nor a manual request
+    // may bypass retry/short-response backoff, pairing or the offline gate.
+    long remaining(long now,Mode mode,boolean paired,Screen screen){
+        if(paired&&mode==Mode.SLEEP&&!screen.open())return FOREVER;
         if(finished<0)return 0;
         long due=notBefore;
-        if(paired&&offSince>=0&&mode==Mode.ECO&&(lastActivity<0||finished-lastActivity>=ACTIVE)){
-            long idle=finished-Math.max(offSince,lastActivity);
-            long gap=idle>=900000?300000:idle>=300000?180000:90000;
+        if(paired&&mode!=Mode.LIVE){
+            long idle=finished-Math.max(screen.since,lastActivity);
+            long gap=0;
+            if(screen.open()){
+                if(failures==0)gap=idle>=600000?15000:idle>=QUICK?8000:0;
+            }else if(lastActivity<0||finished-lastActivity>=ACTIVE){
+                gap=idle>=900000?300000:idle>=300000?180000:90000;
+            }
             due=Math.max(due,finished+gap);
         }
         return Math.max(0,due-now);

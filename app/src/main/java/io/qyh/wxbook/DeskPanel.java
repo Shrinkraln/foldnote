@@ -47,8 +47,10 @@ final class DeskPanel {
         }
         a.gap(energy,6);
         a.small(energy,current.description);
+        if(current!=Pace.Mode.LIVE)a.small(energy,Pace.IDLE);
         a.small(energy,"支付预记和邮件独立运行。");
-        quick(energy,"power .v","本机收信统计");
+        if(running&&paired&&current!=Pace.Mode.LIVE)quick(energy,"power now","加速 2 分钟");
+        quick(energy,"power .v","收信统计与等待");
         LinearLayout box=a.card(WHITE);a.section(box,"快捷查询");
         a.small(box,"点按运行。输入 cat 可查看所有分类码。");
         quick(box,"sum m .c f","本月餐饮");

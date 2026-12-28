@@ -37,7 +37,10 @@ public class DeviceChecks extends Instrumentation {
                 boolean retained=seed.moveToFirst()&&seed.getLong(0)==4735&&seed.getInt(1)==9;
                 boolean legacyLive=Prefs.of(c).contains(Pace.LEGACY)&&!Prefs.of(c).getBoolean(Pace.LEGACY,true)&&!Prefs.of(c).contains(Pace.KEY);
                 if(retained&&legacyLive)check(Prefs.mode(Prefs.of(c))==Pace.Mode.LIVE,"upgrade from live");
-                result.putString("migration",retained?"PASS 4735 cents preserved"+(legacyLive?", v1.3 live mode preserved":""):"Not seeded");
+                boolean migratedSleep="sleep".equals(Prefs.of(c).getString(Pace.KEY,""));
+                if(retained&&migratedSleep)check(Prefs.mode(Prefs.of(c))==Pace.Mode.SLEEP,"upgrade from sleep");
+                result.putString("migration",retained?"PASS 4735 cents preserved"+
+                    (legacyLive?", v1.3 live mode preserved":migratedSleep?", v1.4 sleep mode preserved":""):"Not seeded");
             }
             mock.beginTransaction();
             try{
@@ -235,6 +238,9 @@ public class DeviceChecks extends Instrumentation {
             check(shell.run("local","","status",now,now).contains("power      sleep"),"status sleep");
             check(shell.run("local","","power 。v",now,now).contains("stopped")&&Prefs.mode(pref)==Pace.Mode.SLEEP,"stats read only");
             check(shell.run("wechat","w1.v","power .v",now,now).contains("stopped"),"wx stats");
+            check(shell.run("wechat","w1.q","power now",now,now).startsWith("error:"),"cannot boost via WeChat");
+            check(shell.run("local","","power now",now,now).startsWith("warn:"),"no start from manual boost");
+            check(!BotService.running&&Prefs.mode(pref)==Pace.Mode.SLEEP,"power now cannot start or change mode");
             check(shell.run("local","","power bad",now,now).contains("usage")&&Prefs.mode(pref)==Pace.Mode.SLEEP,"invalid no mutation");
             check(shell.run("local","","power eco",now,now).contains("ok: power  eco"),"back to eco");
             check(!Timer.enabled(c)&&!pref.getBoolean("capture",false),"no other services enabled");

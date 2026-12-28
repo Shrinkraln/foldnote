@@ -10,6 +10,7 @@ import static io.qyh.wxbook.Ledger.*;
 
 public final class BotService extends Service {
     static final String ALIAS="shouzhi-weixin", ACCOUNT="wxAuth", OWNER="wxOwner", STATE="wxState", PAUSE="io.qyh.wxbook.PAUSE";
+    static final String QUICK="io.qyh.wxbook.QUICK";
     static final String CHANNEL="assistant-v1";
     static final int ID=891;
     static volatile boolean running;
@@ -19,6 +20,13 @@ public final class BotService extends Service {
     private Thread worker;
     private String auth;
     private LinkWait gate;
+    private static volatile LinkWait activeGate;
+    static String prioritize(){
+        LinkWait g=activeGate;
+        if(!running||g==null)return "warn: 微信助手未运行\n# 请先在助手页启动并配对";
+        if(!g.prioritize())return "warn: 请解锁手机并完成微信配对";
+        return "ok: power now\n# 解锁状态下优先收信 2 分钟，保持原模式\n# 断网、失败及快速空响应仍需等待";
+    }
     private PollStats stats;
     private static volatile PollStats session;
     static final String EXPIRED="配对口令已过期，已停止收信。点「启动并配对」获取新口令。";
@@ -35,7 +43,7 @@ public final class BotService extends Service {
         c.stopService(new Intent(c,BotService.class));
     }
     static synchronized void unlink(Context c){
-        pause(c);session=null;
+        pause(c);session=null;activeGate=null;
         Prefs.of(c).edit().remove(ACCOUNT).remove(OWNER).remove(STATE).remove("wxCursor").remove("wxPair").remove("wxUntil")
             .remove("wxError").remove("wxLast").remove("wxPoll").commit();
         Book.get(c).getWritableDatabase().delete("todo","channel='wechat'",null);
@@ -75,12 +83,24 @@ public final class BotService extends Service {
         int flags=PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE;
         PendingIntent open=PendingIntent.getActivity(this,91,new Intent(this,Home.class).setAction("io.qyh.wxbook.DESK"),flags);
         PendingIntent pause=PendingIntent.getService(this,92,new Intent(this,BotService.class).setAction(PAUSE),flags);
-        return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.stat_notify_chat)
+        Notification.Builder builder=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle("收支小记 · 微信助手").setContentText(state).setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE).setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,"暂停",pause).build()).build();
+            .setContentIntent(open).setOngoing(true);
+        if(prefs.contains(OWNER)){
+            PendingIntent now=PendingIntent.getService(this,93,new Intent(this,BotService.class).setAction(QUICK),flags);
+            builder.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_play,"加速 2 分钟",now).build());
+        }
+        return builder.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,"暂停",pause).build()).build();
     }
     public int onStartCommand(Intent intent,int flags,int id){
+        if(intent!=null&&QUICK.equals(intent.getAction())){
+            // A pending action from an old notification must never start a receiver.
+            if(worker==null||done)stopSelf(id);
+            else if(gate.prioritize())android.widget.Toast.makeText(this,"已请求优先收信 2 分钟",android.widget.Toast.LENGTH_SHORT).show();
+            else android.widget.Toast.makeText(this,"请先解锁并配对",android.widget.Toast.LENGTH_SHORT).show();
+            return START_NOT_STICKY;
+        }
         if(intent!=null&&PAUSE.equals(intent.getAction())){
             prefs.edit().putString(STATE,"已暂停").apply();stopSelf();return START_NOT_STICKY;
         }
@@ -90,13 +110,14 @@ public final class BotService extends Service {
         startForeground(ID,notification("连接中"));running=true;
         prefs.edit().putString(STATE,"连接中").apply();
         stats=new PollStats(SystemClock.elapsedRealtime());session=stats;
-        gate=new LinkWait(this);gate.start();
+        gate=new LinkWait(this);gate.start();activeGate=gate;
         worker=new Thread(this::loop,"weixin-text");worker.start();
         sendBroadcast(new Intent(Prefs.UPDATE).setPackage(getPackageName()));
         return START_NOT_STICKY;
     }
     public void onDestroy(){
         done=true;running=false;
+        if(activeGate==gate)activeGate=null;
         if(stats!=null)stats.stop(SystemClock.elapsedRealtime());
         api.close();if(gate!=null)gate.close();if(worker!=null)worker.interrupt();
         stopForeground(STOP_FOREGROUND_REMOVE);
@@ -129,20 +150,21 @@ public final class BotService extends Service {
                 if(policy.failures==0||"等待网络恢复".equals(prefs.getString(STATE,"")))
                     state(prefs.contains(OWNER)?"正在接收私聊":"等待配对口令");
                 try{
+                    if(!gate.begin(policy,stats))continue;
                     long before=SystemClock.elapsedRealtime();
                     JSONObject data;
-                    stats.poll(!gate.power.isInteractive());
                     try{data=api.updates(account,cursor,timeout);}
                     catch(SocketTimeoutException e){
                         long spent=SystemClock.elapsedRealtime()-before;
                         if(spent<timeout-1000)throw e;
-                        policy.success(SystemClock.elapsedRealtime(),spent,false);
+                        stats.empty();policy.success(SystemClock.elapsedRealtime(),spent,false);
                         state(prefs.contains(OWNER)?"正在接收私聊":"等待配对口令");
                         continue;
                     }
                     if(!usable())break;
                     boolean active=false;
                     JSONArray items=data.optJSONArray("msgs");
+                    if(items==null||items.length()==0)stats.empty();
                     if(items!=null)for(int i=0;i<items.length()&&usable();i++){
                         JSONObject m=items.optJSONObject(i);
                         if(m!=null&&Ilink.direct(m))active|=handle(account,m);

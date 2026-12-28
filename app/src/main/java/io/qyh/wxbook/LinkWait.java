@@ -1,17 +1,19 @@
 package io.qyh.wxbook;
 
+import android.app.KeyguardManager;
 import android.content.*;
 import android.net.*;
 import android.os.*;
 
-/** One set of listeners per running assistant. Never schedules an alarm or takes a wake lock. */
+/** All waits use the existing receiver thread. No alarm or wake lock. */
 final class LinkWait {
     final Context context;
     final ConnectivityManager net;
     final PowerManager power;
+    final KeyguardManager keyguard;
     final SharedPreferences p;
     private boolean monitor,receiver,closed;
-    private long offSince=-1;
+    private final Pace.Screen screen=new Pace.Screen();
     private final ConnectivityManager.NetworkCallback changes=new ConnectivityManager.NetworkCallback(){
         @Override public void onAvailable(Network network){signal();}
         @Override public void onLost(Network network){signal();}
@@ -19,7 +21,6 @@ final class LinkWait {
     private final BroadcastReceiver display=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){
             synchronized(LinkWait.this){
-                if(Intent.ACTION_SCREEN_ON.equals(i.getAction()))offSince=-1;
                 syncScreen(SystemClock.elapsedRealtime());
                 signal();
             }
@@ -32,11 +33,13 @@ final class LinkWait {
         this.context=context;
         net=context.getSystemService(ConnectivityManager.class);
         power=context.getSystemService(PowerManager.class);
+        keyguard=context.getSystemService(KeyguardManager.class);
         p=Prefs.of(context);
     }
     void start(){
         try{net.registerDefaultNetworkCallback(changes);monitor=true;}catch(RuntimeException ignored){}
         IntentFilter f=new IntentFilter(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_USER_PRESENT);
         try{
             if(Build.VERSION.SDK_INT>=33)context.registerReceiver(display,f,Context.RECEIVER_NOT_EXPORTED);
             else context.registerReceiver(display,f);
@@ -47,16 +50,32 @@ final class LinkWait {
     }
     private synchronized void signal(){notifyAll();}
     private void syncScreen(long now){
-        if(power.isInteractive())offSince=-1;
-        else if(offSince<0)offSince=now;
+        boolean interactive=power.isInteractive();
+        screen.observe(now,interactive,interactive&&keyguard!=null&&keyguard.isKeyguardLocked());
+    }
+    synchronized boolean prioritize(){
+        if(closed||!p.contains(BotService.OWNER))return false;
+        long now=SystemClock.elapsedRealtime();
+        syncScreen(now);
+        if(!screen.prioritize(now))return false;
+        notifyAll();
+        return true;
     }
     boolean connected(){
-        if(!monitor)return true; // Without callback delivery, fall back to bounded error backoff.
+        if(!monitor)return true; // Without callback delivery, use bounded failure backoff.
         try{return net.getActiveNetwork()!=null;}catch(RuntimeException ignored){return true;}
     }
-
-    // All paths, including reconnect and fast responses, pass here before the next request.
-    // A paired phone without a network or in screen-only mode can sleep indefinitely.
+    // Check the current screen again after notification work, right at dispatch.
+    synchronized boolean begin(Pace policy,PollStats stats){
+        if(closed)return false;
+        long now=SystemClock.elapsedRealtime();
+        syncScreen(now);
+        boolean paired=p.contains(BotService.OWNER);
+        if(!paired&&p.getLong("wxUntil",0)<=System.currentTimeMillis())return false;
+        if(policy.remaining(now,Prefs.mode(p),paired,screen)>0)return false;
+        stats.poll(screen.state);
+        return true;
+    }
     synchronized boolean await(Pace policy,PollStats stats,Runnable offline)throws InterruptedException{
         boolean reported=false;
         while(!closed){
@@ -65,16 +84,18 @@ final class LinkWait {
             if(left<=0)return false;
             long now=SystemClock.elapsedRealtime();
             syncScreen(now);
-            long gap=policy.remaining(now,Prefs.mode(p),paired,offSince);
+            long gap=policy.remaining(now,Prefs.mode(p),paired,screen);
             if(!connected()){
-                stats.mark("offline");
+                stats.mark("offline",now,Pace.FOREVER);
                 if(!reported){offline.run();reported=true;}
                 gap=Pace.FOREVER;
             }else if(gap==0)return true;
             else if(gap==Pace.FOREVER){
-                stats.mark("sleep");
-                if(!receiver)gap=90000; // No screen events. Recheck locally without using the network.
-            }else stats.mark(policy.failures>0?"retry":"waiting");
+                stats.mark("sleep",now,gap);
+                // A lost unlock broadcast must not leave a lit phone waiting forever.
+                // This fallback only checks local state. A dark phone waits for events.
+                if(!receiver||screen.state==Pace.Screen.State.LOCKED)gap=30000;
+            }else stats.mark(policy.failures>0?"retry":"waiting",now,gap);
             long delay=Math.min(gap,left);
             if(delay==Pace.FOREVER)wait();else wait(delay);
         }

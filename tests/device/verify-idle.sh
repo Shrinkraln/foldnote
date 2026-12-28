@@ -39,6 +39,8 @@ enable_network
 wait_for_step 'display=turn-off'
 adb -e shell input keyevent KEYCODE_SLEEP </dev/null
 wait_for_step 'display=turn-on'
+adb -e shell input keyevent KEYCODE_WAKEUP </dev/null
+wait_for_step 'display=unlock'
 wake_display
 trap - EXIT
 wait "$job"
