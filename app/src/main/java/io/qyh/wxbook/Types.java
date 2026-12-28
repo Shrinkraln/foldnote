@@ -74,13 +74,13 @@ final class Types {
         ids[count++]=OTHER;return Arrays.copyOf(ids,count);
     }
     static String names(int kind){
-        StringBuilder text=new StringBuilder(ACTION[kind]+"/"+SHORT[kind]+"  "+KINDS[kind]);
-        for(int i:ids(kind))text.append("\n").append(ALL[i].key()).append("   ").append(ALL[i].zh);
+        StringBuilder text=new StringBuilder("# "+ACTION[kind]+"/"+SHORT[kind]+"  "+KINDS[kind]+"\nCODE       NAME");
+        for(int i:ids(kind))text.append("\n").append(Terminal.padded(ALL[i].key(),11)).append(ALL[i].zh);
         return text.toString();
     }
     static String catalog(){
-        return names(OUT)+"\nref/r  退款沿用原支出分类\n\n"+names(IN)+"\n\n"+names(INTERNAL)
-            +"\n\n转给他人用 out gift，自己的账户间用 mv。";
+        return names(OUT)+"\n# ref/r  退款沿用原支出分类\n\n"+names(IN)+"\n\n"+names(INTERNAL)
+            +"\n\n# 转给他人用 out gift，自己的账户间用 mv。";
     }
     static String label(int kind,int category){
         return KINDS[kind]+" · "+ALL[norm(kind,category)].zh;

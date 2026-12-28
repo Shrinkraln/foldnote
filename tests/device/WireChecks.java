@@ -20,13 +20,13 @@ import static io.qyh.wxbook.Ledger.*;
  * Do not build the instrumentation classes into an application.
  */
 public class WireChecks extends Instrumentation {
-    int count;
+    int count;boolean offline;
     static final String SENDER="sim-owner", ID="sim-bot";
     volatile String owner,phrase,fail;
     volatile int inbox,submitted,opened,closed;
     final List<String> replies=new CopyOnWriteArrayList<>(),mails=new CopyOnWriteArrayList<>();
     public void onCreate(Bundle args){
-        super.onCreate(args);owner=args.getString("owner","");start();
+        super.onCreate(args);offline="yes".equals(args.getString("offline"));owner=args.getString("owner","");start();
     }
     void check(boolean ok,String name){if(!ok)throw new AssertionError(name);count++;}
     JSONObject inbound(String user,int id,String text)throws Exception{
@@ -83,11 +83,11 @@ public class WireChecks extends Instrumentation {
                         JSONArray msgs=new JSONArray();
                         if(inbox++==0){
                             check(req.getString("get_updates_buf").equals(""),"new cursor");
-                            JSONObject confirm=inbound(SENDER,4,"ok");
+                            JSONObject confirm=inbound(SENDER,4,"y");
                             msgs.put(inbound("someone-else",1,"本周账单")).put(inbound(SENDER,2,phrase))
                                 .put(inbound(SENDER,3,"o f 9.49 华莱士")).put(confirm).put(confirm)
                                 .put(inbound("someone-else",5,"最近流水")).put(inbound(SENDER,6,"本周账单").put("group_id","group"))
-                                .put(inbound(SENDER,7,"ls d .v"));
+                                .put(inbound(SENDER,7,"$ ls d 。v"));
                         }else{
                             check("next-1".equals(req.getString("get_updates_buf")),"resume cursor");
                             Thread.sleep(200);
@@ -140,15 +140,23 @@ public class WireChecks extends Instrumentation {
             BotService.store(ctx,Ilink.account(ok));
             phrase=BotService.phrase(pref);
             BotService.launch(ctx);
-            for(int i=0;i<225&&inbox<2&&fail==null;i++)Thread.sleep(150);
+            if(offline){
+                for(int i=0;i<150&&!"等待网络恢复".equals(pref.getString(BotService.STATE,""));i++)Thread.sleep(200);
+                Thread.sleep(2200);
+                check(BotService.running&&opened==0&&inbox==0&&"等待网络恢复".equals(pref.getString(BotService.STATE,"")),"offline: no presence or polls");
+                Bundle state=new Bundle();state.putString("offline","waiting-for-reconnect");sendStatus(1,state);
+            }
+            for(int i=0;i<650&&inbox<2&&fail==null;i++)Thread.sleep(150);
             check(fail==null,"handler "+fail);
             check(opened==1&&inbox>=2&&BotService.running,"polling");
             check(replies.size()==4,"expected four replies, got "+replies.size());
             check(replies.get(0).contains("配对完成")&&replies.get(1).contains("待记 1")&&replies.get(2).contains("1 笔")&&replies.get(3).contains("9.49")&&replies.get(3).contains("华莱士"),"full flow");
+            check(replies.get(1).startsWith("wx@book:~$ o f ")&&replies.get(2).contains("ok: 已记入")&&replies.get(3).contains("TIME   DIR"),"terminal output");
             check(Prefs.open(pref.getString("wxCursor",""),BotService.ALIAS).equals("next-1"),"cursor in keystore");
             BotService.pause(ctx);
             for(int i=0;i<70&&(BotService.running||closed==0);i++)Thread.sleep(130);
             check(!BotService.running&&closed==1,"foreground pause");
+            if(offline)results.putString("offline","PASS no polls when offline, resumed on system callback");
             results.putString("weixin","PASS QR + validation, 1 pair, 1 CLI entry, 4 replies, no outsider or group, replay, pause");
             BotService.unlink(ctx);
             if(!owner.isEmpty()){

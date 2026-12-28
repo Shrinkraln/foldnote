@@ -89,8 +89,10 @@ final class Ledger {
             Collections.sort(group,(a,b)->Long.compare(breakdown[kind][b],breakdown[kind][a]));
             StringBuilder line=new StringBuilder();
             for(int i:group){
-                if(line.length()>0)line.append(" · ");
-                line.append(Types.ALL[i].zh).append(" ¥").append(fmt(breakdown[kind][i]));
+                if(line.length()>0)line.append('\n');
+                line.append(Terminal.padded(Types.ALL[i].code,9)).append(Terminal.right(fmt(breakdown[kind][i]),10))
+                    .append("  ").append(Types.ALL[i].zh);
+                if(kind==OUT&&sum[OUT]>0)line.append("  ").append(Math.round(100.0*cats[i]/sum[OUT])).append('%');
             }
             return line.toString();
         }
@@ -99,23 +101,23 @@ final class Ledger {
             return "账单 "+imported+" 笔 · 通知预记 "+auto+" 笔 · 手记 "+manual+" 笔";
         }
         String detail(Period p,long now){
-            StringBuilder s=new StringBuilder(p.span()).append("\n北京时间");
+            StringBuilder s=new StringBuilder("# shouzhi  /  ").append(p.month?"month":"week").append("  /  CNY\n")
+                .append(p.span()).append("\n# 北京时间");
             if(now<p.to)s.append("，截至 ").append(date(now,"MM-dd HH:mm"));
-            s.append("\n\n").append(note()).append("\n");
+            s.append("\n# ").append(note()).append('\n');
             if(size()>0){
-                s.append("\n净支出     ¥ ").append(fmt(net())).append("\n");
-                for(int i=0;i<4;i++)s.append(KINDS[i]).append("   ").append(counts[i]).append(" 笔     ¥ ").append(fmt(sum[i])).append('\n');
-                s.append("收支差额     ¥ ").append(fmt(balance())).append("\n");
-                if(sum[OUT]>0){
-                    s.append("\n支出分类（退款前）\n");
-                    for(int i:ranking())s.append(CATS[i]).append("     ¥ ").append(fmt(cats[i])).append("    ").append(Math.round(100.0*cats[i]/sum[OUT])).append("%\n");
-                }
-                for(int k=IN;k<=INTERNAL;k++)if(sum[k]>0)s.append("\n").append(KINDS[k]).append("分类\n").append(group(k)).append("\n");
+                s.append("\nnet      净支出 ¥").append(fmt(net()));
+                s.append("\nbalance  收支差额 ¥").append(fmt(balance())).append('\n');
+                s.append("\nDIR   COUNT        CNY\n");
+                for(int i=0;i<4;i++)s.append(Terminal.padded(Types.ACTION[i],5)).append(Terminal.right(""+counts[i],6))
+                    .append("  ").append(Terminal.right(fmt(sum[i]),9)).append("  ").append(KINDS[i]).append('\n');
+                for(int k=0;k<4;k++)if(sum[k]>0)s.append("\n# ").append(KINDS[k])
+                    .append(k==OUT?"分类（退款前）\n":"分类\n").append(group(k)).append('\n');
             }
-            if(unclear>0)s.append("\n另有 ").append(unclear).append(" 条支付提醒信息不全，未直接计入。导入账单可能已补齐。");
-            s.append("\n\n仅统计本机记录的微信流水。通知可能漏记，建议每月用微信个人对账表核对。");
-            if(size()>0)s.append("\n净支出＝支出－本期退款，内部划转不计收支。转账红包按实际收付方向统计。");
-            if(!p.month)s.append("\n周日 22:00 起的记录归入下一周。");
+            if(unclear>0)s.append("\nwarn: ").append(unclear).append(" 条支付提醒信息不全，未直接计入。导入账单可能已补齐。");
+            s.append("\n# 仅统计本机微信流水。通知可能漏记，请按月核对官方账单。");
+            if(size()>0)s.append("\n# 净支出＝支出－本期退款。内部划转不计收支，红包按实际方向统计。");
+            if(!p.month)s.append("\n# 周日 22:00 起归入下一周。");
             return s.toString();
         }
     }

@@ -35,7 +35,7 @@ public class DeviceChecks extends Instrumentation {
             android.database.sqlite.SQLiteDatabase mock=db.getWritableDatabase();
             try(android.database.Cursor seed=mock.rawQuery("SELECT cents,cat FROM entries WHERE id='simulator_only_100'",null)){
                 boolean retained=seed.moveToFirst()&&seed.getLong(0)==4735&&seed.getInt(1)==9;
-                result.putString("migration",retained?"PASS 1.0 -> 1.1 -> 1.2, 4735 cents preserved":"Not seeded");
+                result.putString("migration",retained?"PASS 1.0 -> 1.1 -> 1.2 -> 1.3, 4735 cents preserved":"Not seeded");
             }
             mock.beginTransaction();
             try{
@@ -59,6 +59,7 @@ public class DeviceChecks extends Instrumentation {
                 testDesk(c,db,mock);
                 testLink(c);
                 testCli(db,mock);
+                testConsole(c,db,mock);
             }finally{mock.endTransaction();}
             result.putString("passed","PASS "+count);
             finish(Activity.RESULT_OK,result);
@@ -196,7 +197,8 @@ public class DeviceChecks extends Instrumentation {
         check(d.run("wechat","test4","sum m .c f",now,now).contains("净支出 ¥7.49"),"category refunds");
         String sum=d.run("local","","sum w",now,now);
         check(sum.contains("收支差额 ¥2,978.51")&&sum.contains("¥21.49")&&sum.contains("内部划转"),"sum");
-        check(d.run("local","","ls m .k i .n 1",now,now).contains("工资"),"income filter");
+        String income=d.run("local","","ls m .k i .n 1",now,now);
+        check(income.contains("salary")&&income.contains("3,000.00")&&!income.contains("coffee"),"income filter");
         check(d.run("local","","ls 20261228 .k out .c f .v",now,now).contains("华莱士"),"exact date");
         check(d.run("local","","sum 20261226",now,now).contains("暂无匹配"),"empty");
         check(d.run("local","","cat",now,now).contains("转账红包"),"types");
@@ -214,5 +216,38 @@ public class DeviceChecks extends Instrumentation {
         mock.execSQL("INSERT INTO todo VALUES('local',?,?)",new Object[]{now,"[[0,1,1290]]"});
         check(d.run("local","","ok",now,now).contains("饮品"),"confirm 1.1 draft");
         check(db.summary(p).size()==6,"final count");
+    }
+    private void testConsole(Context c,Book db,android.database.sqlite.SQLiteDatabase mock)throws Exception{
+        db.wipe();mock.delete("replay",null,null);
+        Desk shell=new Desk(db);
+        SharedPreferences pref=Prefs.of(c);
+        boolean saved=pref.contains(Pace.KEY),eco=pref.getBoolean(Pace.KEY,true);
+        try{
+            long now=time(java.time.LocalDateTime.parse("2026-12-28T14:00"));
+            pref.edit().remove(Pace.KEY).commit();
+            check(shell.run("local","","power",now,now).startsWith("power  eco"),"default mode");
+            check(shell.run("local","","power live",now,now).startsWith("ok: power  live")&&!pref.getBoolean(Pace.KEY,true),"persist live");
+            check(shell.run("wechat","w1","power eco",now,now).startsWith("ok: power  eco")&&pref.getBoolean(Pace.KEY,false),"persist eco");
+            check(!Timer.enabled(c)&&!pref.getBoolean("capture",false),"no other services enabled");
+            String stat=shell.run("local","","status",now,now);
+            check(stat.contains("power      eco")&&stat.contains("wechat     unbound"),"status");
+            check(shell.run("wechat","w2","history",now,now).startsWith("error:"),"no remote history");
+            check(shell.run("wechat","w3","clear",now,now).startsWith("error:"),"no remote clear");
+            check(shell.run("wechat","w4","$ o f 9.49 华莱士",now,now).startsWith("pending:"),"draft prompt");
+            check(shell.run("wechat","w5","n",now,now).startsWith("ok:"),"n cancels");
+            check(shell.run("wechat","w6","y",now,now).startsWith("warn:"),"nothing confirmed");
+            check(shell.run("wechat","w7","o f 9.49 华莱士",now,now).contains("[y/n]"),"hint");
+            check(shell.run("wechat","w8","wx@book:~$ y",now,now).startsWith("ok:"),"confirm prefix");
+            check(shell.run("wechat","w8","y",now,now)==null,"replay");
+            String ls=shell.run("local","","ls d",now,now);
+            check(ls.contains("TIME")&&ls.contains("food")&&!ls.contains("华莱士"),"default table");
+            check(shell.run("local","","ls d 。v",now,now).contains("餐饮  华莱士"),"verbose notes");
+            check(shell.run("local","","o f 9.49 .y",now,now).startsWith("warn:"),"warn duplicate");
+            check(shell.run("local","","ls .bad",now,now).contains("usage:"),"usage");
+            check(shell.run("local","","pwd",now,now).contains("command not found"),"no shell");
+            check(db.summary(Period.current(true,now)).size()==1,"no extra writes");
+        }finally{
+            if(saved)pref.edit().putBoolean(Pace.KEY,eco).commit();else pref.edit().remove(Pace.KEY).commit();
+        }
     }
 }

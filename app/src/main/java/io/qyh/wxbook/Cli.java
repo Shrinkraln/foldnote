@@ -6,34 +6,10 @@ import static io.qyh.wxbook.Ledger.*;
 
 /** Small, strict vocabulary. No shell, interpolation, process execution or network. */
 final class Cli {
-    static final String HELP="记账  方向 分类 金额 [备注]\n"
-        +"o f 9.49 华莱士   餐饮支出\n"
-        +"o c 14 .y   咖啡，直接记入\n"
-        +"i pay 3000   工资收入\n"
-        +"r shop 59   购物退款\n"
-        +"m cash 200   内部提现\n\n"
-        +"ok 确认 · cancel 取消 · pending 看草稿\n"
-        +"cat 分类表 · cat in 收入分类\n"
-        +"ls 最近 5 笔 · ls d .v 今天含备注\n"
-        +"sum w 本周 · sum m .c f 本月餐饮\n"
-        +"help out 录入选项 · help sum 查询选项\n"
-        +"支持原中文指令，发「帮助」查看。";
-    static final String QUERY="ls [周期] [.n 笔数] [.v]\nsum [周期]\n"
-        +"都支持 .c 分类 和 .k 方向\n"
-        +"d 今天 · yd 昨天 · w 本周 · lw 上周\nm 本月 · lm 上月 · all 全部\n"
-        +"也可指定 202612 或 20261228。\n"
-        +"ls 默认全部时间最近 5 笔，最多 20 笔。.v 会显示备注。\n"
-        +"sum 默认本周，周日 22:00 换周。\n"
-        +"例  ls m .c coffee .n 8\n例  sum w .k out";
-    static final String RECORD="方向 分类 金额 [备注] [选项]\n"
-        +"out/o 支出 · in/i 收入 · ref/r 退款 · mv/m 内部划转\n"
-        +"金额用正数，单位元，最多两位小数。空格备注需加双引号。\n"
-        +".y  直接记入，仍会检查重复\n"
-        +".d  日期 20261228 或 2026.12.28\n.t  时间 1126 或 11:26（北京时间）\n"
-        +"例  o f 9.49 华莱士 .t 11:26\n输入 cat 查看分类码。";
+    static final String HELP=Terminal.HELP, QUERY=Terminal.QUERY, RECORD=Terminal.RECORD;
     static final String[] SAMPLES={"o f 9.49 华莱士","i pay 3000","r shop 59","m cash 200"};
-    static final String USAGE="输入 help 查看命令，cat 查看分类。";
-    enum Op { HELP, ADD, COMMIT, CANCEL, PENDING, LIST, TOTAL }
+    static final String USAGE="usage: help [CMD] | cat [DIR]";
+    enum Op { HELP, ADD, COMMIT, CANCEL, PENDING, LIST, TOTAL, STATUS, POWER, SESSION }
     Op op;
     int kind=-1,cat=-1,limit=5;
     long at,amount,from=0,to=Long.MAX_VALUE;
@@ -42,7 +18,7 @@ final class Cli {
     private Cli(Op op){this.op=op;}
     static class Bad extends IllegalArgumentException{Bad(String why){super(why);}}
     static String first(String s){
-        return normalize(s.trim().split("[\\s\\p{Zs}]+",2)[0]).toLowerCase(Locale.ROOT);
+        return normalize(Terminal.strip(s).split("[\\s\\p{Zs}]+",2)[0]).toLowerCase(Locale.ROOT);
     }
     // An option prefix only appears at the start of a standalone token.
     static String normalize(String v){
@@ -62,7 +38,7 @@ final class Cli {
     }
     static boolean accepts(String s){
         String x=first(s);
-        return Types.kind(x)>=0||x.matches("help|[.]h|[.]help|cat|cats|ls|sum|ok|cancel|pending");
+        return Types.kind(x)>=0||x.matches("help|man|[.]h|[.]help|cat|cats|ls|sum|ok|y|cancel|n|pending|clear|history|status|power|version|[.]version");
     }
     static boolean write(String s){return Types.kind(first(s))>=0;}
     // Quoted strings stay one argument. No substitutions or escape sequences.
@@ -94,28 +70,49 @@ final class Cli {
     private static Cli info(String s){Cli a=new Cli(Op.HELP);a.help=s;return a;}
     static Cli explain(String topic){
         int k=Types.kind(topic);
-        if(k>=0)return info(RECORD+"\n\n"+Types.names(k)+"\n试试 "+SAMPLES[k]);
+        if(k>=0)return info(RECORD+"\n\n"+Types.names(k)+"\n$ "+SAMPLES[k]);
         if(topic.matches("ls|sum"))return info(QUERY);
         if(topic.matches("cat|cats"))return info(Types.catalog());
+        if(topic.matches("y|n|ok|cancel|pending"))return info(Terminal.DRAFT);
+        if(topic.equals("zh"))return info(Terminal.ZH);
+        if(topic.matches("history|clear"))return info("usage: history | history .c | clear\n# 仅限本机终端\n# clear 清屏，history .c 同时清除输入历史\n# 不删除账目或草稿");
+        if(topic.equals("power"))return info("usage: power [eco|live]\n  eco   息屏空闲时在两次收信间等待 90 秒\n  live  保持长轮询，较耗电\n# 亮屏即结束省电等待。与通知、邮件独立。");
+        if(topic.equals("status"))return info("usage: status\n# 查看本机服务状态，不连接外部服务");
+        if(topic.matches("version|[.]version"))return info("shouzhi "+Terminal.VERSION);
+        if(!topic.matches("help|man|[.]h|[.]help|"))throw new Bad("no manual entry\nhint: help");
         return info(HELP);
     }
     static Cli parse(String raw,long at,long now){
-        List<String> t=split(raw);
+        List<String> t=split(Terminal.strip(raw));
         if(t.isEmpty())throw new Bad(USAGE);
         String head=t.remove(0).toLowerCase(Locale.ROOT);
-        if(head.matches("help|[.]help|[.]h")){
-            if(t.size()>1)throw new Bad("示例  help out");
+        if(head.matches("help|man|[.]help|[.]h")){
+            if(t.size()>1)throw new Bad("usage: man [CMD]");
             return explain(t.isEmpty()?"":t.get(0).toLowerCase(Locale.ROOT));
         }
         if(t.contains(".h")||t.contains(".help"))return explain(head);
         if(head.equals("cat")||head.equals("cats")){
             if(t.isEmpty())return info(Types.catalog());
-            if(t.size()!=1||Types.kind(t.get(0))<0)throw new Bad("用法  cat [out|in|ref|mv]");
+            if(t.size()!=1||Types.kind(t.get(0))<0)throw new Bad("usage: cat [out|in|ref|mv]");
             return info(Types.names(Types.kind(t.get(0))));
         }
-        if(head.matches("ok|cancel|pending")){
+        if(head.matches("clear|history")){
+            if(!t.isEmpty()&&!(head.equals("history")&&t.size()==1&&t.get(0).equals(".c")))
+                throw new Bad("usage: clear | history [.c]");
+            Cli r=new Cli(Op.SESSION);r.title=head+(t.isEmpty()?"":" .c");return r;
+        }
+        if(head.equals("power")){
+            if(t.size()>1||(!t.isEmpty()&&!t.get(0).toLowerCase(Locale.ROOT).matches("eco|live")))
+                throw new Bad("usage: power [eco|live]");
+            Cli r=new Cli(Op.POWER);r.title=t.isEmpty()?"":t.get(0).toLowerCase(Locale.ROOT);return r;
+        }
+        if(head.matches("version|[.]version|status")){
+            if(!t.isEmpty())throw new Bad("usage: "+head);
+            return head.equals("status")?new Cli(Op.STATUS):explain("version");
+        }
+        if(head.matches("ok|y|cancel|n|pending")){
             if(!t.isEmpty())throw new Bad(head+" 不接受额外参数。");
-            return new Cli(head.equals("ok")?Op.COMMIT:head.equals("cancel")?Op.CANCEL:Op.PENDING);
+            return new Cli(head.matches("ok|y")?Op.COMMIT:head.matches("cancel|n")?Op.CANCEL:Op.PENDING);
         }
         int k=Types.kind(head);
         if(k>=0)return add(k,t,at,now);
@@ -123,7 +120,7 @@ final class Cli {
         throw new Bad(USAGE);
     }
     private static String value(List<String> t,int pos){
-        if(pos>=t.size()||option(t.get(pos)))throw new Bad("选项后缺少参数，请输入 help 查看用法。");
+        if(pos>=t.size()||option(t.get(pos)))throw new Bad("选项缺少参数\nhint: man ls | man out");
         return t.get(pos);
     }
     private static Cli add(int k,List<String> t,long stamp,long now){
@@ -139,12 +136,12 @@ final class Cli {
             }else if(v.equals(".t")||v.equals(".time")){
                 if(time!=null)throw new Bad("只能指定一个时间。");time=value(t,++i).replace('：',':');
                 if(time.matches("[0-9]{4}"))time=time.substring(0,2)+":"+time.substring(2);
-            }else if(option(v))throw new Bad("请检查点号参数及金额。示例  o f 9.49 .y");
+            }else if(option(v))throw new Bad("无效参数或金额\nusage: o f 9.49 .y");
             else args.add(v);
         }
-        if(args.size()<2||args.size()>3)throw new Bad("用法  方向 分类 金额 [备注]\n示例  "+SAMPLES[k]+"\n带空格的备注请用双引号括起。");
+        if(args.size()<2||args.size()>3)throw new Bad("usage: DIR CAT AMT [NOTE] [OPTS]\n$ "+SAMPLES[k]+"\n带空格的备注请用双引号括起。");
         r.cat=Types.lookup(args.get(0));
-        if(r.cat<0||!Types.ALL[r.cat].allows(k))throw new Bad("该方向不支持这个分类。请按下表选择。\n"+Types.names(k));
+        if(r.cat<0||!Types.ALL[r.cat].allows(k))throw new Bad("该方向不支持这个分类\n"+Types.names(k));
         String amount=args.get(1).replace('。','.').replace('．','.');
         if(!amount.matches("[0-9]{1,8}(?:\\.[0-9]{1,2})?"))throw new Bad("金额必须是正数，以元为单位，最多两位小数。例如 9.49。");
         r.amount=fen(amount);
@@ -181,7 +178,7 @@ final class Cli {
             }else if(v.equals(".c")||v.equals(".category")){
                 if(r.cat!=-1)throw new Bad("只能指定一个分类。");
                 r.cat=Types.lookup(value(t,++i));
-                if(r.cat<0)throw new Bad("未知分类。输入 cat 查看分类码。");
+                if(r.cat<0)throw new Bad("未知分类\nhint: cat");
             }else if(list&&(v.equals(".n")||v.equals(".limit"))){
                 String count=value(t,++i);
                 if(n||!count.matches("(?:[1-9]|1[0-9]|20)"))throw new Bad("ls .n 需要 1 至 20 之间的整数。");
@@ -189,7 +186,7 @@ final class Cli {
             }else if(list&&(v.equals(".v")||v.equals(".verbose"))){
                 if(r.verbose)throw new Bad("不要重复 .v。");r.verbose=true;
             }else if(!option(v)&&span==null)span=v;
-            else throw new Bad("参数不正确。\n"+QUERY);
+            else throw new Bad("参数无效\nusage: "+(list?"ls [PERIOD] [.k DIR] [.c CAT] [.n N] [.v]":"sum [PERIOD] [.k DIR] [.c CAT]"));
         }
         if(r.kind>=0&&r.cat>=0&&!Types.ALL[r.cat].allows(r.kind))
             throw new Bad("方向和分类不匹配。\n"+Types.names(r.kind));

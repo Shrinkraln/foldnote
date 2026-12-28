@@ -19,12 +19,13 @@ final class DeskPanel {
     final Home a;
     final SharedPreferences p;
     EditText editor;
-    String draft="",last="";
+    String draft="";
     WeixinLogin login;
-    DeskPanel(Home ui){a=ui;p=a.pref;}
-    void forget(){last="";draft="";if(editor!=null)editor.setText("");}
+    final ConsolePanel terminal;
+    DeskPanel(Home ui){a=ui;p=a.pref;terminal=new ConsolePanel(this);}
+    void forget(){terminal.log.clear(true);draft="";if(editor!=null)editor.setText("");}
     void refresh(){
-        if(editor!=null&&a.tab==3&&editor.hasFocus()&&editor.getText().length()>0)return;
+        if(a.tab==TERM&&editor!=null){terminal.updateStatus();return;}
         a.render(true);
     }
     void remember(){
@@ -32,47 +33,20 @@ final class DeskPanel {
     }
     void show(){
         boolean paired=p.contains(BotService.OWNER),auth=p.contains(BotService.ACCOUNT),running=BotService.running;
-        if(auth&&!paired)connection(true,false,running);
-        LinearLayout chat=a.card(DARK);
-        LinearLayout title=a.line();chat.addView(title);a.flex(title,a.text("记账命令",18,WHITE,true));
-        title.addView(a.button("命令速查",GOLD,DARK,()->a.info("常用命令",Cli.HELP)));
-        a.smallLine(chat,"方向  分类  金额  [备注]     ·     默认需确认");
-        a.gap(chat,10);
-        editor=new EditText(a);editor.setTextColor(INK);editor.setHintTextColor(SUB);
-        editor.setSingleLine();editor.setTextSize(15);editor.setBackground(a.bg(WHITE,12));
-        editor.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1000)});
-        editor.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        editor.setImeOptions(EditorInfo.IME_ACTION_SEND|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        editor.setHint("o f 9.49 华莱士");editor.setText(draft);editor.setSelection(draft.length());
-        a.pad(editor,12,12,10,12);editor.setMinHeight(a.dp(47));
-        LinearLayout send=a.line();chat.addView(send);a.flex(send,editor);a.gap(send,7);
-        send.addView(a.button("发送",INK,GOLD,()->request(editor.getText().toString(),true)));
-        editor.setOnEditorActionListener((v,action,event)->{
-            if(action==EditorInfo.IME_ACTION_SEND){request(v.getText().toString(),true);return true;}return false;
-        });
-        LinearLayout shortCuts=a.line();a.gap(chat,10);chat.addView(shortCuts);
-        for(String item:new String[]{"选择分类","本周汇总","最近流水"}){
-            if(shortCuts.getChildCount()!=0)a.gap(shortCuts,5);
-            TextView key=a.button(item,WHITE,0xff256051,()->{
-                if(item.equals("选择分类"))chooseKind();
-                else request(item.equals("本周汇总")?"sum w":"ls",false);
-            });
-            key.setTextSize(13);key.setMinHeight(a.dp(39));a.pad(key,3,6,3,6);a.flex(shortCuts,key);
+        connection(auth,paired,running);
+        LinearLayout energy=a.card(WHITE);a.section(energy,"power  收信模式");
+        boolean eco=p.getBoolean(Pace.KEY,true);
+        a.gap(energy,6);LinearLayout modes=a.line();energy.addView(modes);
+        for(String mode:new String[]{"eco","live"}){
+            boolean first=mode.equals("eco"),chosen=first==eco;
+            if(!first)a.gap(modes,6);
+            a.flex(modes,a.button(first?"eco  省电":"live  实时",chosen?BLACK:SUB,chosen?SEA:BG,()->{
+                p.edit().putBoolean(Pace.KEY,first).apply();a.render(true);
+            }));
         }
-        a.gap(chat,7);
-        a.smallLine(chat,"ok 确认  ·  cancel 取消  ·  .y 直接入账");
-        if(!last.isEmpty()){
-            LinearLayout answer=a.card(WHITE);
-            LinearLayout head=a.line();answer.addView(head);a.flex(head,a.text("助手回复",15,SEA,true));
-            head.addView(a.button("收起",SUB,WHITE,()->{last="";a.render(false);}));
-            TextView txt=a.text(last,15,INK,false);txt.setTextIsSelectable(true);txt.setLineSpacing(a.dp(2),1.06f);answer.addView(txt);
-            if(last.contains("共待记 ")&&last.startsWith("待确认")){
-                a.gap(answer,10);LinearLayout actions=a.line();answer.addView(actions);
-                a.flex(actions,a.light("取消  cancel",()->request("cancel",false)));a.gap(actions,8);
-                a.flex(actions,a.primary("确认  ok",()->request("ok",false)));
-            }
-        }
-        if(!auth||paired)connection(auth,paired,running);
+        a.gap(energy,5);
+        a.small(energy,eco?"息屏空闲时，每轮收信后多等 90 秒。亮屏即恢复，连续对话保持及时。":"保持长轮询，息屏回复更快，可能增加耗电。");
+        a.small(energy,"无网络时等待系统通知。暂停微信助手可停止收信，支付预记和报告仍按各自设置运行。");
         LinearLayout box=a.card(WHITE);a.section(box,"快捷查询");
         a.small(box,"点按运行。输入 cat 可查看所有分类码。");
         quick(box,"sum m .c f","本月餐饮");
@@ -96,7 +70,7 @@ final class DeskPanel {
         a.gap(tools,5);a.small(tools,key?"DeepSeek 已配置。只有「问助手」后的问题会发给模型，可能计费。":"记账和查询无需模型。可另开 DeepSeek 回答一般问题，默认关闭。");
         tools.addView(a.light(key?"关闭模型并清除密钥":"配置可选问答",()->{
             if(key)a.confirm("关闭 DeepSeek？","删除本机保存的 API Key，账本不受影响。","关闭",()->{
-                p.edit().remove(PublicQueries.MODEL).apply();last="";a.render(true);});
+                p.edit().remove(PublicQueries.MODEL).apply();forget();a.render(true);});
             else keyDialog();
         }));
         tools.addView(a.button("管理学习和求职记录",SUB,WHITE,this::manage));
@@ -104,7 +78,7 @@ final class DeskPanel {
     void quick(LinearLayout box,String command,String label){
         LinearLayout row=a.line();
         a.gap(box,5);box.addView(row);row.setBackground(a.bg(BG,10));a.pad(row,10,7,10,7);
-        TextView cmd=a.text(command,14,SEA,true);cmd.setTypeface(android.graphics.Typeface.MONOSPACE);
+        TextView cmd=a.text("$ "+command,14,SEA,true);cmd.setTypeface(android.graphics.Typeface.MONOSPACE);
         a.flex(row,cmd);row.addView(a.text(label,13,SUB,false));
         row.setMinimumHeight(a.dp(44));row.setFocusable(true);
         row.setOnClickListener(v->request(command,false));
@@ -135,28 +109,9 @@ final class DeskPanel {
         }).setNegativeButton("重选方向",(d,w)->chooseKind()).show();
     }
     void request(String s,boolean clearInput){
-        String input=s.trim();
-        if(input.isEmpty()){a.toast("请先输入指令，或点下方的快捷查询");return;}
         if(a.busy)return;
-        if(editor!=null){
-            a.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(editor.getWindowToken(),0);
-            if(clearInput)editor.setText("");
-            editor.clearFocus();
-        }
-        a.busy=true;a.progress.setVisibility(View.VISIBLE);
-        Home.work.execute(()->{
-            String out;
-            try{
-                long now=System.currentTimeMillis();
-                out=new Desk(a.book).run("local","",input,now,now);
-            }catch(Exception e){out="未能完成。请先核对最近记录，稍后再试。";}
-            final String result=out;
-            a.runOnUiThread(()->{
-                if(a.isDestroyed())return;
-                last=result==null?"已处理过这条消息。":result;
-                a.busy=false;a.progress.setVisibility(View.INVISIBLE);a.render(false);
-            });
-        });
+        if(a.tab!=TERM)a.go(TERM);
+        terminal.request(s,clearInput);
     }
     void connection(boolean auth,boolean paired,boolean running){
         LinearLayout wx=a.card(WHITE);
@@ -248,11 +203,11 @@ final class DeskPanel {
         if(labels.isEmpty()){a.info("暂无记录",learning?"如「学习 数学 80分钟」":"如「投递 英杰」");return;}
         new AlertDialog.Builder(a).setTitle("最近 60 项 · 点选可删除").setItems(labels.toArray(new String[0]),(d,i)->{
             a.confirm("删除这一条？",labels.get(i),"删除",()->{
-                a.book.getWritableDatabase().delete(table,"rowid=?",new String[]{ids.get(i)});last="";a.render(true);
+                a.book.getWritableDatabase().delete(table,"rowid=?",new String[]{ids.get(i)});forget();a.render(true);
             });
         }).setNegativeButton("关闭",null).setNeutralButton("清空此类",(d,k)->{
             a.confirm("清空全部"+(learning?"学习":"求职")+"记录？","含较早的记录，清空后无法撤销。收支账本保留。","清空",()->{
-                a.book.getWritableDatabase().delete(table,null,null);last="";a.render(true);
+                a.book.getWritableDatabase().delete(table,null,null);forget();a.render(true);
             });
         }).show();
     }

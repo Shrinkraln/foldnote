@@ -1,12 +1,21 @@
 PASS: 41 assertions.
 CLI PASS: 175 assertions.
-INSTRUMENTATION_RESULT: migration=PASS 1.0 -> 1.1 -> 1.2, 4735 cents preserved
-INSTRUMENTATION_RESULT: passed=PASS 123
+CONSOLE + POWER PASS: 72 assertions.
+SIMULATED, 1 hour, 35s per empty response, no traffic: live=103, screen off eco=29, screen on eco=103 request starts. Not a battery measurement.
+INSTRUMENTATION_RESULT: migration=PASS 1.0 -> 1.1 -> 1.2 -> 1.3, 4735 cents preserved
+INSTRUMENTATION_RESULT: passed=PASS 142
 INSTRUMENTATION_CODE: -1
+INSTRUMENTATION_STATUS: offline=waiting-for-reconnect
+INSTRUMENTATION_STATUS_CODE: 1
 INSTRUMENTATION_RESULT: graph=PASS mock OAuth, refresh, self-only summary, week/month, no duplicate
+INSTRUMENTATION_RESULT: offline=PASS no polls when offline, resumed on system callback
 INSTRUMENTATION_RESULT: transport=PASS. All HTTP responses from local fixtures. No socket or real account.
 INSTRUMENTATION_RESULT: weixin=PASS QR + validation, 1 pair, 1 CLI entry, 4 replies, no outsider or group, replay, pause
 INSTRUMENTATION_CODE: -1
+INSTRUMENTATION_RESULT: terminal=PASS 14
+INSTRUMENTATION_CODE: -1
+Android 9 emulator. UI test used isolated package ID with identical classes.dex. No real accounts or battery measurement.
+Clean rebuild: all 6 payloads matched the signed APK (excludes META-INF signing metadata).
 Verifies
 Verified using v1 scheme (JAR signing): false
 Verified using v2 scheme (APK Signature Scheme v2): true

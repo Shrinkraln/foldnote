@@ -18,7 +18,7 @@ public final class BotService extends Service {
     private SharedPreferences prefs;
     private Thread worker;
     private String auth;
-    private long changed;
+    private LinkWait gate;
     static void launch(Context c){
         c.startForegroundService(new Intent(c,BotService.class));
     }
@@ -54,7 +54,7 @@ public final class BotService extends Service {
         if(wanted.isEmpty()||!wanted.replace(" ","").equals(input.replace(" ","")))return null;
         if(!p.edit().putString(OWNER,hash(sender)).remove("wxPair").remove("wxUntil").commit())return null;
         c.sendBroadcast(new Intent(Prefs.UPDATE).setPackage(c.getPackageName()));
-        return "配对完成。发 help 查看命令，cat 查看分类。示例  o f 9.49 华莱士";
+        return "ok: 配对完成\n$ help\n$ cat\n$ o f 9.49 华莱士";
     }
     public IBinder onBind(Intent i){return null;}
     public void onCreate(){
@@ -81,12 +81,13 @@ public final class BotService extends Service {
         if(auth.isEmpty()){stopSelf();return START_NOT_STICKY;}
         startForeground(ID,notification("连接中"));running=true;
         prefs.edit().putString(STATE,"连接中").apply();
+        gate=new LinkWait(this);gate.start();
         worker=new Thread(this::loop,"weixin-text");worker.start();
         sendBroadcast(new Intent(Prefs.UPDATE).setPackage(getPackageName()));
         return START_NOT_STICKY;
     }
     public void onDestroy(){
-        done=true;running=false;api.close();if(worker!=null)worker.interrupt();
+        done=true;running=false;api.close();if(gate!=null)gate.close();if(worker!=null)worker.interrupt();
         stopForeground(STOP_FOREGROUND_REMOVE);
         sendBroadcast(new Intent(Prefs.UPDATE).setPackage(getPackageName()));super.onDestroy();
     }
@@ -97,23 +98,32 @@ public final class BotService extends Service {
         try{getSystemService(NotificationManager.class).notify(ID,notification(v));}catch(RuntimeException ignored){}
         sendBroadcast(new Intent(Prefs.UPDATE).setPackage(getPackageName()));
     }
-    void waitFor(int ms){try{Thread.sleep(ms);}catch(InterruptedException e){Thread.currentThread().interrupt();done=true;}}
     void loop(){
         JSONObject account=null;
         try{
             account=new JSONObject(Prefs.open(auth,ALIAS));
             String cursor=prefs.contains("wxCursor")?Prefs.open(prefs.getString("wxCursor",""),ALIAS):"";
-            if(usable())api.presence(account,true);
-            int backoff=2500,timeout=40000;
-            state(prefs.contains(OWNER)?"正在接收私聊":"等待配对口令");
+            boolean announced=false;
+            Pace policy=new Pace();
+            int timeout=40000;
             while(usable()){
+                if(!gate.connected())state("等待网络恢复");
+                if(!gate.online()||!usable())break;
+                if(!announced){
+                    api.presence(account,true);announced=true;
+                    if(!usable())break;
+                }
+                if(policy.failures==0||"等待网络恢复".equals(prefs.getString(STATE,"")))
+                    state(prefs.contains(OWNER)?"正在接收私聊":"等待配对口令");
                 try{
                     long before=SystemClock.elapsedRealtime();
                     JSONObject data;
                     try{data=api.updates(account,cursor,timeout);}
                     catch(SocketTimeoutException e){
-                        if(SystemClock.elapsedRealtime()-before<timeout-1000)throw e;
-                        waitFor(550);continue;
+                        long spent=SystemClock.elapsedRealtime()-before;
+                        if(spent<timeout-1000)throw e;
+                        gate.pause(policy,policy.regularDelay(SystemClock.elapsedRealtime(),spent,false));
+                        continue;
                     }
                     if(!usable())break;
                     JSONArray items=data.optJSONArray("msgs");
@@ -131,21 +141,25 @@ public final class BotService extends Service {
                         }
                         cursor=after;
                     }
-                    long now=System.currentTimeMillis();
-                    if(now-changed>60000){prefs.edit().putLong("wxPoll",now).apply();changed=now;}
-                    backoff=2500;state(prefs.contains(OWNER)?"正在接收私聊":"等待配对口令");
-                    if(SystemClock.elapsedRealtime()-before<750)waitFor(850);
-                }catch(Exception ex){
+                    // Persist a new cursor immediately for replay safety, but never write a polling heartbeat.
+                    long tick=SystemClock.elapsedRealtime();
+                    long delay=policy.regularDelay(tick,tick-before,items!=null&&items.length()>0);
+                    state(prefs.contains(OWNER)?"正在接收私聊":"等待配对口令");
+                    gate.pause(policy,delay);
+                }catch(InterruptedException stopping){throw stopping;}
+                catch(Exception ex){
                     if(!usable())break;
                     int code=ex instanceof Ilink.Failure?((Ilink.Failure)ex).code:0;
                     if(code==-14||code==401||code==403){state("微信授权失效，请解绑并重新连接");break;}
-                    state("连接中断，稍后重试"+(code==0?"":"（"+code+"）"));waitFor(backoff);backoff=Math.min(90000,backoff*2);
+                    if(gate.connected())state("连接中断，稍后重试"+(code==0?"":"（"+code+"）"));
+                    gate.pause(policy,policy.failureDelay());
                 }
             }
-        }catch(Exception e){state("无法读取本机授权，请解绑后重新连接");}
+        }catch(InterruptedException stopping){Thread.currentThread().interrupt();}
+        catch(Exception e){state("无法读取本机授权，请解绑后重新连接");}
         finally{
             if(!done)stopSelf();
-            if(done&&account!=null&&auth.equals(prefs.getString(ACCOUNT,""))&&"已暂停".equals(prefs.getString(STATE,""))){
+            if(done&&account!=null&&gate.connected()&&auth.equals(prefs.getString(ACCOUNT,""))&&"已暂停".equals(prefs.getString(STATE,""))){
                 Thread.interrupted();
                 new Ilink().presence(account,false);
             }
@@ -161,10 +175,13 @@ public final class BotService extends Service {
         if(reply==null||!usable())return;
         if(reply.isEmpty()){
             if(now-at>600000L||input.isEmpty()){
-                reply=input.isEmpty()?"目前只接收单条文字。试试「记账 午饭18」。":"这条消息延迟超过 10 分钟，未执行，请重新发送。";
+                reply=input.isEmpty()?"error: 仅支持单条文字\nhint: help":"error: 消息延迟超过 10 分钟，未执行";
             }else{
-                try{reply=new Desk(Book.get(this)).run("wechat",eid,input,Math.min(at,now),now);}
-                catch(Exception e){reply="处理没有完成。请查看「最近流水」后再试。";}
+                try{
+                    reply=new Desk(Book.get(this)).run("wechat",eid,input,Math.min(at,now),now);
+                    if(reply!=null)reply=Terminal.PROMPT+Terminal.shown(input,reply)+"\n"+reply;
+                }
+                catch(Exception e){reply=Terminal.FAILURE;}
             }
         }
         if(reply==null||!usable())return;
