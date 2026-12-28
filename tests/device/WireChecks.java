@@ -83,11 +83,11 @@ public class WireChecks extends Instrumentation {
                         JSONArray msgs=new JSONArray();
                         if(inbox++==0){
                             check(req.getString("get_updates_buf").equals(""),"new cursor");
-                            JSONObject confirm=inbound(SENDER,4,"确认记账");
+                            JSONObject confirm=inbound(SENDER,4,"ok");
                             msgs.put(inbound("someone-else",1,"本周账单")).put(inbound(SENDER,2,phrase))
-                                .put(inbound(SENDER,3,"记账 午饭18，咖啡14，地铁3")).put(confirm).put(confirm)
+                                .put(inbound(SENDER,3,"o f 9.49 华莱士")).put(confirm).put(confirm)
                                 .put(inbound("someone-else",5,"最近流水")).put(inbound(SENDER,6,"本周账单").put("group_id","group"))
-                                .put(inbound(SENDER,7,"本周账单"));
+                                .put(inbound(SENDER,7,"ls d .v"));
                         }else{
                             check("next-1".equals(req.getString("get_updates_buf")),"resume cursor");
                             Thread.sleep(200);
@@ -111,7 +111,7 @@ public class WireChecks extends Instrumentation {
                     JSONObject msg=new JSONObject(text).getJSONObject("message");
                     JSONArray to=msg.getJSONArray("toRecipients");
                     check(to.length()==1&&to.getJSONObject(0).getJSONObject("emailAddress").getString("address").equals(owner),"self only");
-                    check(!msg.has("attachments")&&!msg.has("ccRecipients")&&!msg.has("bccRecipients")&&!text.contains("mock-private-id")&&!text.contains(SENDER),"summary only");
+                    check(!msg.has("attachments")&&!msg.has("ccRecipients")&&!msg.has("bccRecipients")&&!text.contains("mock-private-id")&&!text.contains("memo-private")&&!text.contains(SENDER),"summary only");
                     mails.add(msg.getString("subject"));submitted++;return 202;
                 }
             }
@@ -144,12 +144,12 @@ public class WireChecks extends Instrumentation {
             check(fail==null,"handler "+fail);
             check(opened==1&&inbox>=2&&BotService.running,"polling");
             check(replies.size()==4,"expected four replies, got "+replies.size());
-            check(replies.get(0).contains("配对完成")&&replies.get(1).contains("待记 3")&&replies.get(2).contains("3 笔")&&replies.get(3).contains("35.00"),"full flow");
+            check(replies.get(0).contains("配对完成")&&replies.get(1).contains("待记 1")&&replies.get(2).contains("1 笔")&&replies.get(3).contains("9.49")&&replies.get(3).contains("华莱士"),"full flow");
             check(Prefs.open(pref.getString("wxCursor",""),BotService.ALIAS).equals("next-1"),"cursor in keystore");
             BotService.pause(ctx);
             for(int i=0;i<70&&(BotService.running||closed==0);i++)Thread.sleep(130);
             check(!BotService.running&&closed==1,"foreground pause");
-            results.putString("weixin","PASS QR + validation, 1 pair, 3 entries, 4 replies, no outsider or group, replay, pause");
+            results.putString("weixin","PASS QR + validation, 1 pair, 1 CLI entry, 4 replies, no outsider or group, replay, pause");
             BotService.unlink(ctx);
             if(!owner.isEmpty()){
                 check(Outlook.isOwner(owner),"owner hash");
@@ -160,7 +160,7 @@ public class WireChecks extends Instrumentation {
                 long now=System.currentTimeMillis();
                 Period w=Period.current(false,now).plus(-1),m=Period.current(true,now).plus(-1);
                 if(m.due>now)m=m.plus(-1);
-                db.put(new Row("mock-private-id",m.from+3600000,1897,OUT,2,"m"));
+                db.put(new Row("mock-private-id",m.from+3600000,1897,OUT,2,"m","memo-private",true));
                 pref.edit().putBoolean("tested",true).putBoolean("auto",true).putLong("nextW",w.due).putLong("nextM",m.due).commit();
                 check(!Delivery.process(ctx)&&submitted==2,"two reports");
                 check(mails.get(0).contains("周报")&&mails.get(1).contains("月报"),"correct report title");

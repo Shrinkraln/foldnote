@@ -9,7 +9,7 @@ import static io.qyh.wxbook.Ledger.*;
 
 /** All commands are local unless explicitly matched by PublicQueries. No model can invoke a write. */
 final class Desk {
-    static final String HELP="可以直接发这些话\n\n记账 午饭18，咖啡14，地铁3\n确认记账  或  取消\n本周账单 / 上月报表 / 最近流水\n这个月咖啡花了多少钱\n今天数学学了两个小时 / 本周学习\n投递 英杰 / 面试 英杰 / 求职进度\n\n联网查询：BMS进度 / 小车进度 / AI简报\n可选模型：问助手 加上问题\n\n周报从周日 22:00 划分。微信只回复配对人的私聊。";
+    static final String HELP="输入 help 查看英文命令，cat 查看分类码。\n\n可以直接发这些话\n\n记账 午饭18，咖啡14，地铁3\n确认记账  或  取消\n本周账单 / 上月报表 / 最近流水\n这个月咖啡花了多少钱\n今天数学学了两个小时 / 本周学习\n投递 英杰 / 面试 英杰 / 求职进度\n\n联网查询：BMS进度 / 小车进度 / AI简报\n可选模型：问助手 加上问题\n\n周报从周日 22:00 划分。微信只回复配对人的私聊。";
     static final String INVALID="未入账。每项写一个正金额，最多两位小数，多个项目用逗号分开。例如「记账 午饭18，地铁3」。旧草稿已取消。";
     static final String STAGES="已投递|投递|笔试|面试|复试|录用|拒绝|未通过|结束|收到offer|offer";
     static final Pattern JOB=Pattern.compile("(?i)^(?:记录一下|帮我记录|记录|记一下)?(?:今天)?(?:我)?(?:已经)?("+STAGES+")(?:了)?[ ：:]*([^，。？！\\n]{1,45})$");
@@ -19,9 +19,11 @@ final class Desk {
     final SQLiteDatabase db;
     Desk(Book b){book=b;db=b.getWritableDatabase();}
     String run(String channel,String mid,String input,long at,long now)throws Exception{
-        String s=input.trim().replaceFirst("^/","").replaceFirst("[。？！!?]$","").trim();
+        String s=input.trim().replaceFirst("^/","").trim();
+        boolean cli=Cli.accepts(s);
+        if(!cli)s=s.replaceFirst("[。？！!?]$","").trim();
         if(s.length()>1000)return "消息超过 1000 字，请分开发送。";
-        boolean online=PublicQueries.matches(s);
+        boolean online=!cli&&PublicQueries.matches(s);
         String answer=null;
         db.beginTransaction();
         try{
@@ -33,12 +35,13 @@ final class Desk {
                 }
                 db.execSQL("INSERT INTO replay VALUES(?,?)",new Object[]{mid,now});
             }
-            if(!online)answer=process(channel,s,at,now);
+            if(cli)answer=Journal.reply(this,channel,s,at,now);
+            else if(!online)answer=process(channel,s,at,now);
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}
         return online?PublicQueries.fetch(book.getContextForQuery(),s):answer;
     }
-    private void clear(String channel){db.delete("todo","channel=?",new String[]{channel});}
+    void clear(String channel){db.delete("todo","channel=?",new String[]{channel});}
     String process(String channel,String s,long at,long now)throws Exception{
         if(s.matches("帮助|菜单|怎么用|你好|help|开始|功能"))return HELP;
         if(s.matches("取消|取消记账|取消入账")){clear(channel);return "已取消本对话的记账草稿。";}
@@ -47,8 +50,7 @@ final class Desk {
             StringBuilder r=new StringBuilder("最近 5 笔 · 北京时间");
             try(Cursor c=db.rawQuery("SELECT stamp,cents,kind,cat FROM entries ORDER BY stamp DESC,id LIMIT 5",null)){
                 if(!c.moveToFirst())return "本机暂时没有流水。可导入微信个人账单。";
-                do{r.append("\n").append(date(c.getLong(0),"MM/dd HH:mm")).append("  ").append(KINDS[c.getInt(2)])
-                    .append(c.getInt(2)==OUT?" · "+CATS[c.getInt(3)]:"").append("  ¥").append(fmt(c.getLong(1)));}while(c.moveToNext());
+                do{r.append("\n").append(date(c.getLong(0),"MM/dd HH:mm")).append("  ").append(Types.label(c.getInt(2),c.getInt(3))).append("  ¥").append(fmt(c.getLong(1)));}while(c.moveToNext());
             }return r.toString();
         }
         boolean month=has(s,"月"),prev=has(s,"上周|上个星期|上星期|上个?月");
@@ -104,7 +106,7 @@ final class Desk {
             String t=s.replaceFirst("^(?:帮我)?(?:微信)?(?:记账|记一笔|记一下|记个账|补记|记录一笔|记录一下)[\\s:：]*","").replaceFirst("^今天","");
             if(explicit||MONEY_LINE.matcher(t.split("[,，、;；\\n]",-1)[0].trim()).matches())return draft(channel,t,at,now);
         }
-        return "没匹配到指令，未做修改。试试「本周账单」「记账 午饭18」或「帮助」。";
+        return "没匹配到指令，未做修改。输入 help 查看命令，cat 查看分类，或发「帮助」查看中文示例。";
     }
     String study(long lo,long hi,String label){
         int total=0;
@@ -141,16 +143,15 @@ final class Desk {
             String word=m.group(1);
             long val=fen(m.group(2));
             if(val<=0)return INVALID;
-            int k=has(word,"退款|退回")?REFUND:has(word,"划转|还信用卡|提现|零钱充值")?INTERNAL:has(word,"收入|工资|收到|收款|到账|生活费到账|入账")?IN:OUT;
-            int category=cat(word);
-            for(int i=0;i<CATS.length;i++)if(word.equals(CATS[i]))category=i;
-            r.append("\n").append(KINDS[k]).append(k==OUT?" · "+CATS[category]:"").append(" ¥").append(fmt(val));
+            int k=has(word,"退款|退回")?REFUND:has(word,"划转|还信用卡|信用卡还款|提现|零钱充值|零钱通转入|零钱通转出")?INTERNAL:has(word,"收入|工资|收到|收款|到账|生活费到账|入账|奖学金|助学金|兼职收入")?IN:OUT;
+            int category=Types.infer(k,word);
+            r.append("\n").append(Journal.line(k,category,val));
             if(near(at,val,k)){r.append("  同额，跳过");skip++;continue;}
             lines.put(new JSONArray().put(k).put(category).put(val));
         }
         if(lines.length()==0)return r+"\n2 分钟内有同额同方向记录。未新建草稿，若为另一笔，请到「流水」手记。";
         db.execSQL("INSERT INTO todo VALUES(?,?,?)",new Object[]{channel,at,lines.toString()});
-        return r+"\n共待记 "+lines.length()+" 笔。请在 10 分钟内回复「确认记账」或「取消」。"+(skip>0?"\n疑似重复项已跳过，请到流水核对。":"");
+        return r+"\n共待记 "+lines.length()+" 笔。10 分钟内发 ok 确认或 cancel 取消。"+(skip>0?"\n疑似重复项已跳过，请到流水核对。":"");
     }
     String commit(String channel,long now)throws Exception{
         long at;JSONArray items;
@@ -163,10 +164,11 @@ final class Desk {
         List<Row> rows=new ArrayList<>();
         for(int j=0;j<items.length();j++){
             JSONArray p=items.getJSONArray(j);
-            int kind=p.getInt(0);long val=p.getLong(2);
-            if(!near(at,val,kind))rows.add(new Row("b"+UUID.randomUUID(),at,val,kind,p.getInt(1),"b"));
+            Row candidate=Journal.draftRow(p,at);
+            if(!near(candidate.at,candidate.amt,candidate.kind))rows.add(candidate);
         }
         for(Row row:rows)book.put(row);
-        return "已记入本机账本 "+rows.size()+" 笔。"+(rows.size()==items.length()?"":"同额同方向的疑似重复项已跳过。")+"\n可在「流水」核对或更正。";
+        String receipt=rows.size()==1?("\n"+date(rows.get(0).at,"MM/dd HH:mm")+"  "+Journal.describe(rows.get(0),true)):"";
+        return "已记入本机账本 "+rows.size()+" 笔。"+receipt+(rows.size()==items.length()?"":"同额同方向的疑似重复项已跳过。")+"\n可在「流水」核对或更正。";
     }
 }

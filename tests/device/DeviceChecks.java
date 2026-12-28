@@ -35,7 +35,7 @@ public class DeviceChecks extends Instrumentation {
             android.database.sqlite.SQLiteDatabase mock=db.getWritableDatabase();
             try(android.database.Cursor seed=mock.rawQuery("SELECT cents,cat FROM entries WHERE id='simulator_only_100'",null)){
                 boolean retained=seed.moveToFirst()&&seed.getLong(0)==4735&&seed.getInt(1)==9;
-                result.putString("migration",retained?"PASS 1.0 -> 1.1, 4735 cents preserved":"Not seeded");
+                result.putString("migration",retained?"PASS 1.0 -> 1.1 -> 1.2, 4735 cents preserved":"Not seeded");
             }
             mock.beginTransaction();
             try{
@@ -58,6 +58,7 @@ public class DeviceChecks extends Instrumentation {
                 check(!Timer.enabled(c),"mail inactive");
                 testDesk(c,db,mock);
                 testLink(c);
+                testCli(db,mock);
             }finally{mock.endTransaction();}
             result.putString("passed","PASS "+count);
             finish(Activity.RESULT_OK,result);
@@ -69,7 +70,7 @@ public class DeviceChecks extends Instrumentation {
         long t=time(java.time.LocalDateTime.parse("2026-12-28T12:45"));
         Period p=Period.current(true,t);
         Desk d=new Desk(db);
-        check(mock.getVersion()==2,"schema");
+        check(mock.getVersion()==3,"schema");
         check(!d.run("local","","本周账单",t,t).contains("¥0.00"),"no false zero");
         check(d.run("local","","记账 午饭18，咖啡14，地铁3",t,t).contains("待记 3"),"multi draft");
         check(db.rows(p).isEmpty(),"no unconfirmed entries");
@@ -166,5 +167,52 @@ public class DeviceChecks extends Instrumentation {
             BotService.unlink(c);
             check(!prefs.contains(BotService.OWNER)&&!prefs.contains(BotService.ACCOUNT),"unlink");
         }finally{BotService.unlink(c);}
+    }
+    private void testCli(Book db,android.database.sqlite.SQLiteDatabase mock)throws Exception{
+        db.wipe();mock.delete("replay",null,null);
+        Desk d=new Desk(db);
+        long now=time(java.time.LocalDateTime.parse("2026-12-28T14:00"));
+        long at=time(java.time.LocalDateTime.parse("2026-12-28T11:26"));
+        Period p=Period.current(true,now);
+        String input="o f 9.49 华莱士 .t 1126";
+        String draft=d.run("wechat","test1",input,now,now);
+        check(draft.contains("餐饮")&&draft.contains("9.49")&&draft.contains("华莱士")&&draft.contains("11:26"),"draft fields");
+        check(db.rows(p).size()==0,"preview no write");
+        check(d.run("wechat","test2","pending",now,now).contains("华莱士"),"pending");
+        check(d.run("local","","ok",now,now).contains("没有待确认"),"silo");
+        check(d.run("wechat","test3","ok",now,now).contains("已记入"),"commit");
+        Row paid=db.rows(p).get(0);
+        check(paid.at==at&&paid.marked&&paid.cat==0&&paid.amt==949&&paid.memo.equals("华莱士"),"specific time");
+        check(d.run("wechat","test3","ok",now,now)==null,"repeat confirmation");
+        check(d.run("local","","ls d",now,now).contains("9.49")&&!d.run("local","","ls",now,now).contains("华莱士"),"ls privacy");
+        check(d.run("local","","ls d .v",now,now).contains("华莱士"),"detail");
+        check(d.run("local","","ls d 。v",now,now).contains("华莱士"),"keyboard");
+        check(d.run("local","",input+" .y",now,now).contains("未重复"),"direct respects duplicate");
+        check(d.run("local","","o c 14 .y",now,now).contains("咖啡"),"direct coffee");
+        check(d.run("local","","i pay 3000 .y",now,now).contains("工资"),"direct income");
+        check(d.run("local","","m cash 100 .y",now,now).contains("提现"),"direct internal");
+        check(d.run("local","","r f 2 .y",now,now).contains("退款"),"direct refund");
+        check(db.summary(p).net()==2149&&db.summary(p).balance()==297851,"net");
+        check(d.run("wechat","test4","sum m .c f",now,now).contains("净支出 ¥7.49"),"category refunds");
+        String sum=d.run("local","","sum w",now,now);
+        check(sum.contains("收支差额 ¥2,978.51")&&sum.contains("¥21.49")&&sum.contains("内部划转"),"sum");
+        check(d.run("local","","ls m .k i .n 1",now,now).contains("工资"),"income filter");
+        check(d.run("local","","ls 20261228 .k out .c f .v",now,now).contains("华莱士"),"exact date");
+        check(d.run("local","","sum 20261226",now,now).contains("暂无匹配"),"empty");
+        check(d.run("local","","cat",now,now).contains("转账红包"),"types");
+        check(d.run("local","","help",now,now).contains(".y"),"keyboard docs");
+        check(d.run("local","","o s 70",now,now).contains("待确认"),"pending invalidation");
+        check(d.run("local","","o pay 9 .y",now,now).contains("不支持"),"wrong type");
+        check(d.run("local","","ok",now,now).contains("没有待确认"),"no stale confirmation");
+        check(db.rows(p).size()==5,"invalid no writes");
+        check(db.importAll(java.util.Collections.singletonList(new Row("x-official",at+1000,949,OUT,9,"x")))[1]==1,"official match");
+        Row matched=db.rows(p).stream().filter(r->r.id.equals("x-official")).findFirst().get();
+        check(matched.marked&&matched.cat==0&&matched.memo.equals("华莱士")&&matched.at==at+1000,"classification survives import");
+        check(!db.summary(p).detail(p,now).contains("华莱士")&&db.summary(p).detail(p,now).contains("工资"),"report privacy");
+        check(d.run("local","","记账 华莱士 9.49",now,now).contains("餐饮"),"legacy recognition");
+        check(d.run("local","","cancel",now,now).contains("已取消"),"cancel legacy");
+        mock.execSQL("INSERT INTO todo VALUES('local',?,?)",new Object[]{now,"[[0,1,1290]]"});
+        check(d.run("local","","ok",now,now).contains("饮品"),"confirm 1.1 draft");
+        check(db.summary(p).size()==6,"final count");
     }
 }

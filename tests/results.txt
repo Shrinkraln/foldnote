@@ -1,10 +1,11 @@
 PASS: 41 assertions.
-INSTRUMENTATION_RESULT: migration=PASS 1.0 -> 1.1, 4735 cents preserved
-INSTRUMENTATION_RESULT: passed=PASS 89
+CLI PASS: 175 assertions.
+INSTRUMENTATION_RESULT: migration=PASS 1.0 -> 1.1 -> 1.2, 4735 cents preserved
+INSTRUMENTATION_RESULT: passed=PASS 123
 INSTRUMENTATION_CODE: -1
 INSTRUMENTATION_RESULT: graph=PASS mock OAuth, refresh, self-only summary, week/month, no duplicate
 INSTRUMENTATION_RESULT: transport=PASS. All HTTP responses from local fixtures. No socket or real account.
-INSTRUMENTATION_RESULT: weixin=PASS QR + validation, 1 pair, 3 entries, 4 replies, no outsider or group, replay, pause
+INSTRUMENTATION_RESULT: weixin=PASS QR + validation, 1 pair, 1 CLI entry, 4 replies, no outsider or group, replay, pause
 INSTRUMENTATION_CODE: -1
 Verifies
 Verified using v1 scheme (JAR signing): false

@@ -34,16 +34,16 @@ final class DeskPanel {
         boolean paired=p.contains(BotService.OWNER),auth=p.contains(BotService.ACCOUNT),running=BotService.running;
         if(auth&&!paired)connection(true,false,running);
         LinearLayout chat=a.card(DARK);
-        LinearLayout title=a.line();chat.addView(title);a.flex(title,a.text("本机对话",18,WHITE,true));
-        title.addView(a.button("指令示例",GOLD,DARK,()->a.info("可以这样说",Desk.HELP)));
-        a.smallLine(chat,"输入「午饭18，咖啡14」试试，确认后入账。");
+        LinearLayout title=a.line();chat.addView(title);a.flex(title,a.text("记账命令",18,WHITE,true));
+        title.addView(a.button("命令速查",GOLD,DARK,()->a.info("常用命令",Cli.HELP)));
+        a.smallLine(chat,"方向  分类  金额  [备注]     ·     默认需确认");
         a.gap(chat,10);
         editor=new EditText(a);editor.setTextColor(INK);editor.setHintTextColor(SUB);
         editor.setSingleLine();editor.setTextSize(15);editor.setBackground(a.bg(WHITE,12));
         editor.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1000)});
         editor.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         editor.setImeOptions(EditorInfo.IME_ACTION_SEND|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        editor.setHint("记账、查账或记录学习");editor.setText(draft);editor.setSelection(draft.length());
+        editor.setHint("o f 9.49 华莱士");editor.setText(draft);editor.setSelection(draft.length());
         a.pad(editor,12,12,10,12);editor.setMinHeight(a.dp(47));
         LinearLayout send=a.line();chat.addView(send);a.flex(send,editor);a.gap(send,7);
         send.addView(a.button("发送",INK,GOLD,()->request(editor.getText().toString(),true)));
@@ -51,11 +51,16 @@ final class DeskPanel {
             if(action==EditorInfo.IME_ACTION_SEND){request(v.getText().toString(),true);return true;}return false;
         });
         LinearLayout shortCuts=a.line();a.gap(chat,10);chat.addView(shortCuts);
-        for(String item:new String[]{"本周账单","本月咖啡","最近流水"}){
+        for(String item:new String[]{"选择分类","本周汇总","最近流水"}){
             if(shortCuts.getChildCount()!=0)a.gap(shortCuts,5);
-            TextView key=a.button(item,WHITE,0xff256051,()->request(item.equals("本月咖啡")?"这个月咖啡花了多少钱":item,false));
+            TextView key=a.button(item,WHITE,0xff256051,()->{
+                if(item.equals("选择分类"))chooseKind();
+                else request(item.equals("本周汇总")?"sum w":"ls",false);
+            });
             key.setTextSize(13);key.setMinHeight(a.dp(39));a.pad(key,3,6,3,6);a.flex(shortCuts,key);
         }
+        a.gap(chat,7);
+        a.smallLine(chat,"ok 确认  ·  cancel 取消  ·  .y 直接入账");
         if(!last.isEmpty()){
             LinearLayout answer=a.card(WHITE);
             LinearLayout head=a.line();answer.addView(head);a.flex(head,a.text("助手回复",15,SEA,true));
@@ -63,12 +68,20 @@ final class DeskPanel {
             TextView txt=a.text(last,15,INK,false);txt.setTextIsSelectable(true);txt.setLineSpacing(a.dp(2),1.06f);answer.addView(txt);
             if(last.contains("共待记 ")&&last.startsWith("待确认")){
                 a.gap(answer,10);LinearLayout actions=a.line();answer.addView(actions);
-                a.flex(actions,a.light("取消",()->request("取消",false)));a.gap(actions,8);
-                a.flex(actions,a.primary("确认记账",()->request("确认记账",false)));
+                a.flex(actions,a.light("取消  cancel",()->request("cancel",false)));a.gap(actions,8);
+                a.flex(actions,a.primary("确认  ok",()->request("ok",false)));
             }
         }
         if(!auth||paired)connection(auth,paired,running);
+        LinearLayout box=a.card(WHITE);a.section(box,"快捷查询");
+        a.small(box,"点按运行。输入 cat 可查看所有分类码。");
+        quick(box,"sum m .c f","本月餐饮");
+        quick(box,"sum m .c c","本月咖啡");
+        quick(box,"ls d .v","今日流水与备注");
+        quick(box,"pending","查看草稿");
+        quick(box,"cat","分类速查");
         LinearLayout tools=a.card(WHITE);a.section(tools,"更多指令");
+        tools.addView(a.button("查看中文指令",SEA,WHITE,()->a.info("中文指令",Desk.HELP)));
         a.small(tools,"学习和求职记录仅在本机保存，邮件只含收支汇总。");
         a.gap(tools,8);LinearLayout row=a.line();tools.addView(row);
         a.flex(row,a.light("本周学习",()->request("本周学习",false)));a.gap(row,7);
@@ -87,6 +100,39 @@ final class DeskPanel {
             else keyDialog();
         }));
         tools.addView(a.button("管理学习和求职记录",SUB,WHITE,this::manage));
+    }
+    void quick(LinearLayout box,String command,String label){
+        LinearLayout row=a.line();
+        a.gap(box,5);box.addView(row);row.setBackground(a.bg(BG,10));a.pad(row,10,7,10,7);
+        TextView cmd=a.text(command,14,SEA,true);cmd.setTypeface(android.graphics.Typeface.MONOSPACE);
+        a.flex(row,cmd);row.addView(a.text(label,13,SUB,false));
+        row.setMinimumHeight(a.dp(44));row.setFocusable(true);
+        row.setOnClickListener(v->request(command,false));
+    }
+    void chooseKind(){
+        String[] options=new String[4];
+        for(int k=0;k<4;k++)options[k]=KINDS[k]+"     "+Types.ACTION[k]+" / "+Types.SHORT[k];
+        new AlertDialog.Builder(a).setTitle("先选收支方向").setItems(options,(d,k)->chooseCat(k))
+            .setNegativeButton("返回",null).show();
+    }
+    void chooseCat(int kind){
+        int[] ids=Types.ids(kind);String[] labels=new String[ids.length];
+        for(int i=0;i<ids.length;i++){
+            Types.Cat c=Types.ALL[ids[i]];labels[i]=c.zh+"     "+c.key();
+        }
+        new AlertDialog.Builder(a).setTitle(KINDS[kind]+" · 填入分类码").setItems(labels,(d,i)->{
+            Types.Cat type=Types.ALL[ids[i]];
+            String command=Types.SHORT[kind]+" "+(type.alias.isEmpty()?type.code:type.alias)+" ";
+            if(editor==null)return;
+            String old=editor.getText().toString().trim();
+            if(old.matches("[0-9]+([.。．][0-9]{1,2})?( +.*)?"))command+=old;
+            else if(Cli.write(old)){
+                String[] fields=old.split("\\s+",3);
+                if(fields.length==3)command+=fields[2];
+            }
+            editor.setText(command);editor.setSelection(command.length());editor.requestFocus();
+            a.getSystemService(InputMethodManager.class).showSoftInput(editor,InputMethodManager.SHOW_IMPLICIT);
+        }).setNegativeButton("重选方向",(d,w)->chooseKind()).show();
     }
     void request(String s,boolean clearInput){
         String input=s.trim();

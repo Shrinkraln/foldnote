@@ -14,21 +14,8 @@ final class Ledger {
     static final ZoneId Z=ZoneId.of("Asia/Shanghai");
     static final int OUT=0, IN=1, REFUND=2, INTERNAL=3;
     static final String[] KINDS={"支出","收入","退款","内部划转"};
-    static final String[] CATS={"餐饮","饮品","购物","交通","生活","学习","娱乐","医疗","转账红包","其他","咖啡"};
-    static final String[] WORDS={"食堂|外卖|饭|餐|美团|小吃|面馆|汉堡|火锅|肯德基|麦当劳|烧烤|麻辣烫|食府|饿了么",
-        "茶百道|瑞幸|奶茶|蜜雪|咖啡|星巴克|霸王茶姬|库迪|COFFEE|Coffee|喜茶|饮品|茶饮",
-        "商城|超市|便利店|拼多多|京东|淘宝|零食|百货|买菜|果蔬|商贸|商店",
-        "地铁|公交|打车|滴滴|单车|出行|铁路|12306|停车|加油|客运|出租车",
-        "水费|电费|话费|电信|中国移动|中国联通|房租|宽带|宿舍|洗衣|理发|快递",
-        "教材|书店|考试|学费|打印|复印|文具|网课|教育|课程",
-        "视频|游戏|电影|音乐|网吧|腾讯充值|哔哩哔哩|演出",
-        "医院|药房|药店|门诊|医疗|诊所|挂号","转账|红包|群收款"};
-    static int cat(String s) {
-        if (has(s,"(?i)咖啡|美式|拿铁|澳白|卡布奇诺|espresso|coffee|latte")) return 10;
-        if (has(s,WORDS[1])) return 1;
-        for(int i=0;i<WORDS.length;i++) if(i!=1&&has(s,WORDS[i])) return i;
-        return 9;
-    }
+    static final String[] CATS=Types.expenseNames();
+    static int cat(String s){return Types.infer(OUT,s);}
     static boolean has(String s,String pat){return Pattern.compile(pat).matcher(s).find();}
     static String hash(String s){
         try {
@@ -48,8 +35,12 @@ final class Ledger {
     static LocalDateTime local(long t){return LocalDateTime.ofInstant(Instant.ofEpochMilli(t),Z);}
     static String date(long t,String pattern){return local(t).format(DateTimeFormatter.ofPattern(pattern,Locale.CHINA));}
     static final class Row {
-        String id,src; long at,amt; int kind,cat;
-        Row(String id,long t,long f,int k,int c,String s){this.id=id;at=t;amt=f;kind=k;cat=c;src=s;}
+        String id,src,memo; long at,amt; int kind,cat; boolean marked;
+        Row(String id,long t,long f,int k,int c,String s){this(id,t,f,k,c,s,"",false);}
+        Row(String id,long t,long f,int k,int c,String s,String memo,boolean marked){
+            this.id=id;at=t;amt=f;kind=k;cat=Types.norm(k,c);src=s;
+            this.memo=memo==null?"":memo;this.marked=marked;
+        }
         String source(){return "x".equals(src)?"账单":"n".equals(src)?"通知预记":"b".equals(src)?"助手手记":"手记";}
     }
     static final class Period {
@@ -76,11 +67,12 @@ final class Ledger {
         static Period after(boolean m,long oldDue){return next(m,oldDue);}
     }
     static final class Summary {
-        final long[] sum=new long[4], cats=new long[CATS.length];
+        final long[][] breakdown=new long[4][Types.ALL.length];
+        final long[] sum=new long[4],cats=breakdown[OUT];
         final int[] counts=new int[4]; int auto,imported,manual,unclear;
         void add(Row r){
             sum[r.kind]+=r.amt;counts[r.kind]++;
-            if(r.kind==OUT)cats[r.cat]+=r.amt;
+            breakdown[r.kind][r.cat]+=r.amt;
             if("n".equals(r.src))auto++;else if("x".equals(r.src))imported++;else manual++;
         }
         int size(){return auto+manual+imported;}
@@ -90,6 +82,17 @@ final class Ledger {
             List<Integer> l=new ArrayList<>();
             for(int i=0;i<cats.length;i++)if(cats[i]>0)l.add(i);
             Collections.sort(l,(a,b)->Long.compare(cats[b],cats[a]));return l;
+        }
+        String group(int kind){
+            List<Integer> group=new ArrayList<>();
+            for(int i:Types.ids(kind))if(breakdown[kind][i]>0)group.add(i);
+            Collections.sort(group,(a,b)->Long.compare(breakdown[kind][b],breakdown[kind][a]));
+            StringBuilder line=new StringBuilder();
+            for(int i:group){
+                if(line.length()>0)line.append(" · ");
+                line.append(Types.ALL[i].zh).append(" ¥").append(fmt(breakdown[kind][i]));
+            }
+            return line.toString();
         }
         String note(){
             if(size()==0)return "缺少可统计的微信收支记录，不能据此判断本期没有消费。";
@@ -107,6 +110,7 @@ final class Ledger {
                     s.append("\n支出分类（退款前）\n");
                     for(int i:ranking())s.append(CATS[i]).append("     ¥ ").append(fmt(cats[i])).append("    ").append(Math.round(100.0*cats[i]/sum[OUT])).append("%\n");
                 }
+                for(int k=IN;k<=INTERNAL;k++)if(sum[k]>0)s.append("\n").append(KINDS[k]).append("分类\n").append(group(k)).append("\n");
             }
             if(unclear>0)s.append("\n另有 ").append(unclear).append(" 条支付提醒信息不全，未直接计入。导入账单可能已补齐。");
             s.append("\n\n仅统计本机记录的微信流水。通知可能漏记，建议每月用微信个人对账表核对。");
@@ -138,7 +142,7 @@ final class Ledger {
         try{
             long f=fen(m.group(1)!=null?m.group(1):m.group(2));
             if(f==0||m.find())return p; // do not guess when a discount/balance is also visible
-            p.row=new Row("n"+hash(key+"|"+at+"|"+kind+"|"+f),at,f,kind,cat(s),"n");
+            p.row=new Row("n"+hash(key+"|"+at+"|"+kind+"|"+f),at,f,kind,Types.infer(kind,s),"n");
         }catch(Exception ignored){}
         return p;
     }

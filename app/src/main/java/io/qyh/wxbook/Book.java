@@ -13,9 +13,15 @@ final class Book extends SQLiteOpenHelper {
         return one;
     }
     private final Context ctx;
-    private Book(Context c){super(c,"private.db",null,2);ctx=c;}
+    private Book(Context c){super(c,"private.db",null,3);ctx=c;}
     Context getContextForQuery(){return ctx;}
-    public void onUpgrade(SQLiteDatabase db,int old,int version){if(old<2) createDesk(db);}
+    public void onUpgrade(SQLiteDatabase db,int old,int version){if(old<2)createDesk(db);if(old<3)addFields(db);}
+    private void addFields(SQLiteDatabase db){
+        db.execSQL("ALTER TABLE entries ADD COLUMN memo TEXT NOT NULL DEFAULT ''");
+        db.execSQL("ALTER TABLE entries ADD COLUMN marked INTEGER NOT NULL DEFAULT 0");
+        // 1.x did not expose a separate income / internal category picker.
+        db.execSQL("UPDATE entries SET cat=9 WHERE (kind=1 AND cat<>8) OR kind=3");
+    }
     private void createDesk(SQLiteDatabase db){
         db.execSQL("CREATE TABLE todo (channel TEXT PRIMARY KEY, stamp INTEGER, payload TEXT)");
         db.execSQL("CREATE TABLE replay (id TEXT PRIMARY KEY, stamp INTEGER)");
@@ -26,14 +32,15 @@ final class Book extends SQLiteOpenHelper {
     public void onCreate(SQLiteDatabase db){
         createDesk(db);
         db.execSQL("CREATE TABLE entries (id TEXT PRIMARY KEY, stamp INTEGER NOT NULL, cents INTEGER NOT NULL, kind INTEGER, cat INTEGER, source TEXT)");
+        addFields(db);
         db.execSQL("CREATE INDEX times ON entries(stamp)");
         db.execSQL("CREATE TABLE gaps (id TEXT PRIMARY KEY, stamp INTEGER)");
         db.execSQL("CREATE TABLE matches (official TEXT PRIMARY KEY, provisional TEXT UNIQUE)");
     }
     void put(Row r){
         ContentValues v=new ContentValues();v.put("id",r.id);v.put("stamp",r.at);v.put("cents",r.amt);
-        v.put("kind",r.kind);v.put("cat",r.cat);v.put("source",r.src);
-        getWritableDatabase().insertWithOnConflict("entries",null,v,SQLiteDatabase.CONFLICT_REPLACE);
+        v.put("kind",r.kind);v.put("cat",r.cat);v.put("source",r.src);v.put("memo",r.memo);v.put("marked",r.marked?1:0);
+        if(getWritableDatabase().insertWithOnConflict("entries",null,v,SQLiteDatabase.CONFLICT_REPLACE)==-1)throw new SQLiteException("entry write failed");
     }
     void remove(Row r){
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
@@ -73,6 +80,11 @@ final class Book extends SQLiteOpenHelper {
                 String match=find("SELECT id FROM entries WHERE source IN ('n','m','b') AND stamp BETWEEN ? AND ? AND cents=? AND kind=? ORDER BY abs(stamp-?),source DESC LIMIT 1",
                     ""+(r.at-120000),""+(r.at+120000),""+r.amt,""+r.kind,""+r.at);
                 if(match!=null){
+                    try(Cursor c=db.rawQuery("SELECT cat,memo,marked FROM entries WHERE id=?",new String[]{match})){
+                        if(c.moveToFirst()&&c.getInt(2)==1){
+                            r=new Row(r.id,r.at,r.amt,r.kind,c.getInt(0),r.src,c.getString(1),true);
+                        }
+                    }
                     db.delete("entries","id=?",new String[]{match});
                     db.execSQL("INSERT OR IGNORE INTO matches VALUES (?,?)",new String[]{r.id,match});
                     matched++;
@@ -85,8 +97,8 @@ final class Book extends SQLiteOpenHelper {
     }
     List<Row> rows(Period p){
         ArrayList<Row> list=new ArrayList<>();
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,stamp,cents,kind,cat,source FROM entries WHERE stamp>=? AND stamp<? ORDER BY stamp DESC,id",new String[]{""+p.from,""+p.to})){
-            while(c.moveToNext())list.add(new Row(c.getString(0),c.getLong(1),c.getLong(2),c.getInt(3),c.getInt(4),c.getString(5)));
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,stamp,cents,kind,cat,source,memo,marked FROM entries WHERE stamp>=? AND stamp<? ORDER BY stamp DESC,id",new String[]{""+p.from,""+p.to})){
+            while(c.moveToNext())list.add(new Row(c.getString(0),c.getLong(1),c.getLong(2),c.getInt(3),c.getInt(4),c.getString(5),c.getString(6),c.getInt(7)!=0));
         }
         return list;
     }

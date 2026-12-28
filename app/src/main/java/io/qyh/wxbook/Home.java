@@ -169,7 +169,8 @@ public final class Home extends Activity {
     void row(LinearLayout l,Row r){
         LinearLayout item=line();pad(item,0,9,0,9);l.addView(item);
         LinearLayout desc=col();flex(item,desc);
-        desc.addView(text((r.kind==OUT?CATS[r.cat]:KINDS[r.kind]),15,INK,true));
+        desc.addView(text((r.kind==OUT?Types.ALL[r.cat].zh:Types.label(r.kind,r.cat)),15,INK,true));
+        if(!r.memo.isEmpty())small(desc,r.memo);
         small(desc,date(r.at,"MM/dd HH:mm")+" · "+r.source());
         item.addView(text((r.kind==OUT?"−":r.kind==IN||r.kind==REFUND?"+":"")+"¥"+fmt(r.amt),16,r.kind==OUT?INK:SEA,true));
         item.setOnClickListener(v->edit(r));
@@ -263,7 +264,7 @@ public final class Home extends Activity {
             for(Row r:file.rows){first=Math.min(first,r.at);last=Math.max(last,r.at);}
             final String span=date(first,"yyyy-MM-dd")+" 至 "+date(last,"yyyy-MM-dd");
             final int shift=(int)java.time.temporal.ChronoUnit.MONTHS.between(YearMonth.now(Z),YearMonth.from(local(last)));
-            runOnUiThread(()->{if(!isDestroyed())confirm("导入 "+file.rows.size()+" 笔微信流水？",span+"\n忽略 "+file.ignored+" 行（如非收支、重复或失败），无法识别 "+file.invalid+" 行。\n\n同额、同方向且相差不超过 2 分钟的通知或手记，将逐笔替换为账单记录。仅保留时间、金额、分类等记账字段。","确认导入",()->task(()->{
+            runOnUiThread(()->{if(!isDestroyed())confirm("导入 "+file.rows.size()+" 笔微信流水？",span+"\n忽略 "+file.ignored+" 行（如非收支、重复或失败），无法识别 "+file.invalid+" 行。\n\n同额、同方向且相差不超过 2 分钟的通知或手记，将逐笔替换为账单记录。匹配成功后保留你明确指定的分类和备注。","确认导入",()->task(()->{
                 int[] result=book.importAll(file.rows);
                 pref.edit().putLong("importTime",System.currentTimeMillis()).apply();
                 runOnUiThread(()->{offset=Math.min(0,shift);month=true;tab=0;});
@@ -276,13 +277,37 @@ public final class Home extends Activity {
         Spinner s=new Spinner(this);ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,options);
         a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);s.setAdapter(a);s.setSelection(chosen);return s;
     }
+    void setCategories(Spinner widget,int k,int selected){
+        int[] ids=Types.ids(k);String[] labels=new String[ids.length];int pos=0;
+        for(int n=0;n<ids.length;n++){
+            labels[n]=Types.ALL[ids[n]].label();if(ids[n]==selected)pos=n;
+        }
+        ArrayAdapter<String> ad=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,labels);
+        ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);widget.setAdapter(ad);widget.setSelection(pos);
+    }
     void edit(Row row){
         LinearLayout l=col();pad(l,22,10,22,10);
         EditText input=new EditText(this);input.setHint("金额（元）");input.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(11)});
         if(row!=null)input.setText(fmt(row.amt).replace(",",""));
         l.addView(input);small(l,"收支方向");Spinner dir=spinner(KINDS,row==null?0:row.kind);l.addView(dir);
-        small(l,"支出分类");Spinner category=spinner(CATS,row==null?9:row.cat);l.addView(category);
+        small(l,"账目分类");Spinner category=new Spinner(this);l.addView(category);
+        int[] lastKind={row==null?OUT:row.kind};
+        int[] lastCat={row==null?Types.OTHER:row.cat};
+        setCategories(category,lastKind[0],lastCat[0]);
+        dir.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(AdapterView<?> p){}
+            public void onItemSelected(AdapterView<?> p,View v,int k,long id){
+                if(k==lastKind[0])return;
+                int selected=category.getSelectedItemPosition();
+                if(selected>=0)lastCat[0]=Types.ids(lastKind[0])[selected];
+                lastKind[0]=k;setCategories(category,k,Types.norm(k,lastCat[0]));
+            }
+        });
+        EditText memo=new EditText(this);memo.setSingleLine();memo.setHint("备注（可选，限 40 字）");
+        memo.setTextSize(15);memo.setFilters(new InputFilter[]{new InputFilter.LengthFilter(40)});
+        if(row!=null)memo.setText(row.memo);
+        l.addView(memo);small(l,"备注会保存在本机。ls .v 可查，邮件不含备注。");
         LocalDateTime[] chosen={local(row==null?System.currentTimeMillis():row.at)};
         LinearLayout dates=line();gap(l,8);l.addView(dates);
         TextView d=light("",()->{}),t=light("",()->{});
@@ -305,7 +330,10 @@ public final class Home extends Activity {
                 long amount=fen(input.getText().toString().trim()),at=time(chosen[0]);
                 if(amount<=0)throw new IllegalArgumentException();
                 if(at>System.currentTimeMillis()+60000||at<1262304000000L){toast("请使用过去的交易时间");return;}
-                Row out=new Row(row==null?"m"+UUID.randomUUID():row.id,at,amount,dir.getSelectedItemPosition(),category.getSelectedItemPosition(),row==null?"m":row.src);
+                int kind=dir.getSelectedItemPosition();
+                if(lastKind[0]!=kind){toast("请先核对分类");return;}
+                int cat=Types.ids(kind)[category.getSelectedItemPosition()];
+                Row out=new Row(row==null?"m"+UUID.randomUUID():row.id,at,amount,kind,cat,row==null?"m":row.src,memo.getText().toString().trim(),true);
                 book.put(out);a.dismiss();
                 if(row==null){month=true;offset=(int)java.time.temporal.ChronoUnit.MONTHS.between(YearMonth.now(Z),YearMonth.from(local(at)));}
                 render(false);toast("已保存");

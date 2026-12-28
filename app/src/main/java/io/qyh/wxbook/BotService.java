@@ -54,7 +54,7 @@ public final class BotService extends Service {
         if(wanted.isEmpty()||!wanted.replace(" ","").equals(input.replace(" ","")))return null;
         if(!p.edit().putString(OWNER,hash(sender)).remove("wxPair").remove("wxUntil").commit())return null;
         c.sendBroadcast(new Intent(Prefs.UPDATE).setPackage(c.getPackageName()));
-        return "配对完成。发「帮助」查看指令，或试试「本周账单」。";
+        return "配对完成。发 help 查看命令，cat 查看分类。示例  o f 9.49 华莱士";
     }
     public IBinder onBind(Intent i){return null;}
     public void onCreate(){

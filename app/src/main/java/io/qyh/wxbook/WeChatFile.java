@@ -131,7 +131,7 @@ final class WeChatFile {
             String uid=ref.isEmpty()||ref.equals("/")?t+"|"+a+"|"+info:ref;
             String id="x"+hash(uid+"|"+k);
             if(!seen.add(id)){ignored++;return;}
-            rows.add(new Row(id,t,a,k,cat(info),"x"));
+            rows.add(new Row(id,t,a,k,Types.infer(k,info),"x"));
         }catch(Exception e){invalid++;}
     }
 }
