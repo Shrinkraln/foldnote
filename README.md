@@ -1,0 +1,68 @@
+# 收支小记 1.1 · 安卓单机版
+
+个人微信流水记录与 Outlook 自寄，Android 8.0（API 26）及以上。使用 Android SDK 35、Java 8 语法、Android 系统控件和 SQLite。微信 ClawBot 文字接入按腾讯公开协议实现，二维码使用 ZXing Core 3.5.3。无需常开电脑、Python 服务、AstrBot 或模型账户。使用方法见同目录的 Shouzhi-WeChat-Guide.md。
+
+这是个人定制项目，发件和收件限制到原本人的 Outlook。项目查询固定读取两个公开 GitHub 仓库，见 PublicQueries.java。学习、求职和收支分表保存，仅收支汇总进入报告。
+
+## 构建
+
+在 Linux 或 WSL 安装 JDK 17 或 21、Android SDK platform 35、build-tools 35.0.0 和 zip。使用本目录的命令行脚本构建，无需 Gradle。构建脚本使用 JDK 模块中的 javac 和 jar。
+
+```bash
+export ANDROID_SDK_ROOT="$HOME/Android/Sdk"
+sha256sum -c libs/checksum.txt
+bash build.sh
+bash tests/run.sh
+```
+
+不设置签名参数时输出 build/local/Shouzhi-unsigned.apk。若有自己的签名文件，可将 SIGNING_KEY 和 PASSWORD_FILE 设置为密钥库和权限受限的本地密码文件的绝对路径，密钥和库使用同一密码。再次执行脚本得到已签名的 build/local/Shouzhi.apk。不要把密钥或密码文件放进源码库。
+
+自行签名的包无法直接覆盖本次提供的安装包。若计划自行维护，建议从首次安装起就使用自己的签名，后续保持同一密钥。新的签名哈希可以在「自动化 → 首次注册指南与签名」中复制，记得同步更新微软注册平台。这个个人版本仅接受指定主邮箱，Outlook.java 中的 TARGET 是主地址去除首尾空白、转小写后的 UTF-8 SHA-256 十六进制值。该值用于核对账号，源码和安装包不包含明文邮箱、密码、授权令牌、客户端密钥或签名私钥。
+
+## 代码导航
+
+| 文件 | 职责 |
+|---|---|
+| Home.java | 界面、系统分享与文件选择、手记、信息提示、授权入口 |
+| Ledger.java | 以分为单位的金额计算、微信通知识别、分类与北京时间统计 |
+| WeChatFile.java | 限制大小的 XLSX 读取，支持共享字符串、行内字符串、Excel 数字日期 |
+| Book.java | 交易标识去重、逐笔匹配、SQLite 事务 |
+| Payments.java | 授权后只解析指定微信支付通知 |
+| Prefs.java | 本地偏好、Android Keystore 凭据加密 |
+| Outlook.java | 系统浏览器 PKCE、核对账户、续期和 Microsoft Graph 发信 |
+| Timer.java、Delivery.java | 非精确闹钟、联网任务、恢复与投递处理 |
+| Desk.java、DeskPanel.java | 本机与微信文字指令，分别保存草稿，确认后执行写入 |
+| WeixinLogin.java、Ilink.java | 本人微信扫码、验证、HTTPS 与文本消息收发 |
+| BotService.java | 用户启动的前台服务，私聊配对、暂停、已处理消息过滤与断网退避 |
+| PublicQueries.java | 可选 GitHub 与 RSS 访问，只有用户单独配置且以「问助手」开头才向 DeepSeek 发送问题 |
+
+## 关键行为
+
+- 数据库从 1 升到 2 仅新增助手表，0 到 9 的旧分类编号保持不变。咖啡为新编号 10，按关键字识别，不追溯改动旧账。
+- 自动预记仅在授权后查看微信支付相关通知。聊天不使用无障碍、聊天数据库或屏幕抓取。指令和回复经过微信。自动邮件使用 OAuth 2.0 授权码与 PKCE，申请 User.Read、Mail.Send 和 offline_access。
+- 微信收发与寄信独立。前台服务只从手机界面启动。重启或强停后需手动恢复助手。邮件使用 AlarmManager 和 JobScheduler，无精确闹钟豁免，实际执行会受网络和省电影响。
+- 临时通知、助手手记、微信导出表可能描述同一交易。相近时间匹配属于推断，请保留并核对官方账单。手机号、原始通知与商户文字不会作为流水字段存储。数据库保留时间、分类、金额、方向、来源及匹配标识。非财务记录包含用户输入的科目和公司名。
+- 重复消息采用事件指纹和事务过滤。已处理消息的指纹在后续命令到来时按 8 天周期清理，微信有效指令最多延迟 10 分钟。先记账后回消息。若回复送达未知，先查最近流水，避免重复提交。
+
+## 第三方依赖
+
+- libs/core-3.5.3.jar 来自 [ZXing Core 3.5.3](https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/)。校验值在 libs/checksum.txt。授权说明随应用置于 app/src/main/assets。
+- [腾讯开源的微信连接协议](https://github.com/Tencent/openclaw-weixin/blob/main/docs/protocol.md) 用作接口参考。本包自行实现文字客户端，不包含 OpenClaw 或 AstrBot 服务端。
+
+## 测试
+
+- tests/run.sh 对两份虚构样本做 41 项断言。文件由 tests/examples.py 生成，复现生成过程需要 Python、openpyxl、XlsxWriter，直接运行断言不需 Python。两张表包含相同交易，请勿导入自己的真实账本。
+- Android 9 模拟器实测覆盖安装、本地界面、89 项设备断言以及微信、微软模拟收发。测试输出在 tests/results.txt 中。模拟连接在独立测试进程内使用本地 HTTP 响应，没有连接真实账户。
+- tests/device 仅用于隔离的 Android 9 空白模拟器。测试会改写模拟器的本地记录和设置，不可在个人手机上运行。设备测试的签名期望值对应本次发布证书。若自行构建，请同步修改 DeviceChecks.java 中的两处签名及回调 URI 期望值。使用自己的同一把测试密钥签署应用与测试包。
+
+```bash
+bash tests/device/build-test.sh
+adb -e install -r build/local/Shouzhi.apk
+adb -e install -r build/instrumentation/check.apk
+adb -e shell am instrument -w io.qyh.wxbook.checks/io.qyh.wxbook.DeviceChecks
+adb -e shell am instrument -w io.qyh.wxbook.checks/io.qyh.wxbook.WireChecks
+```
+
+默认 WireChecks 只模拟微信，加上参数 `-e owner <与测试包内校验值相符的虚构邮箱>` 可同时模拟发信。应先在自己的测试构建中将 TARGET 改为该虚构邮箱的校验值。UpgradeSeed 只适用于在旧版测试包里预置一条 47.35 元的虚构流水，检查覆盖安装迁移。测试代码与测试包均未打进交付 APK。
+
+真机需另验微信插件的可用性、扫码和消息收发、通知显示金额、系统息屏调度、本人 Outlook 授权与实际收件。未在 Android 16 真机上验证。签名校验与模拟测试不能代替真机检查。

@@ -1,0 +1,103 @@
+package io.qyh.wxbook;
+
+import android.content.*;
+import android.database.*;
+import android.database.sqlite.*;
+import java.util.*;
+import static io.qyh.wxbook.Ledger.*;
+
+final class Book extends SQLiteOpenHelper {
+    private static Book one;
+    static synchronized Book get(Context c){
+        if(one==null)one=new Book(c.getApplicationContext());
+        return one;
+    }
+    private final Context ctx;
+    private Book(Context c){super(c,"private.db",null,2);ctx=c;}
+    Context getContextForQuery(){return ctx;}
+    public void onUpgrade(SQLiteDatabase db,int old,int version){if(old<2) createDesk(db);}
+    private void createDesk(SQLiteDatabase db){
+        db.execSQL("CREATE TABLE todo (channel TEXT PRIMARY KEY, stamp INTEGER, payload TEXT)");
+        db.execSQL("CREATE TABLE replay (id TEXT PRIMARY KEY, stamp INTEGER)");
+        db.execSQL("CREATE INDEX replay_age ON replay(stamp)");
+        db.execSQL("CREATE TABLE study (stamp INTEGER, subject TEXT, minutes INTEGER)");
+        db.execSQL("CREATE TABLE jobs (name TEXT PRIMARY KEY, stage TEXT, stamp INTEGER)");
+    }
+    public void onCreate(SQLiteDatabase db){
+        createDesk(db);
+        db.execSQL("CREATE TABLE entries (id TEXT PRIMARY KEY, stamp INTEGER NOT NULL, cents INTEGER NOT NULL, kind INTEGER, cat INTEGER, source TEXT)");
+        db.execSQL("CREATE INDEX times ON entries(stamp)");
+        db.execSQL("CREATE TABLE gaps (id TEXT PRIMARY KEY, stamp INTEGER)");
+        db.execSQL("CREATE TABLE matches (official TEXT PRIMARY KEY, provisional TEXT UNIQUE)");
+    }
+    void put(Row r){
+        ContentValues v=new ContentValues();v.put("id",r.id);v.put("stamp",r.at);v.put("cents",r.amt);
+        v.put("kind",r.kind);v.put("cat",r.cat);v.put("source",r.src);
+        getWritableDatabase().insertWithOnConflict("entries",null,v,SQLiteDatabase.CONFLICT_REPLACE);
+    }
+    void remove(Row r){
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{db.delete("entries","id=?",new String[]{r.id});db.delete("matches","official=? OR provisional=?",new String[]{r.id,r.id});db.setTransactionSuccessful();}
+        finally{db.endTransaction();}
+    }
+    private String find(String q,String...args){
+        try(Cursor c=getReadableDatabase().rawQuery(q,args)){return c.moveToFirst()?c.getString(0):null;}
+    }
+    void receive(Parse p,long at,String key){
+        SQLiteDatabase db=getWritableDatabase();
+        if(!p.relevant)return;
+        db.beginTransaction();
+        try{
+            if(p.row==null){
+                db.execSQL("INSERT OR IGNORE INTO gaps VALUES (?,?)",new Object[]{hash(key+"|"+at),at});
+            }else{
+                Row r=p.row;
+                String exists=find("SELECT id FROM entries WHERE id=? OR (source='n' AND cents=? AND kind=? AND cat=? AND stamp BETWEEN ? AND ?) LIMIT 1",
+                    r.id,""+r.amt,""+r.kind,""+r.cat,""+(r.at-2000),""+(r.at+2000));
+                if(exists==null && find("SELECT official FROM matches WHERE provisional=?",r.id)==null){
+                    String x=find("SELECT id FROM entries WHERE source IN ('x','b') AND cents=? AND kind=? AND stamp BETWEEN ? AND ? AND id NOT IN (SELECT official FROM matches) ORDER BY abs(stamp-?) LIMIT 1",
+                        ""+r.amt,""+r.kind,""+(r.at-120000),""+(r.at+120000),""+r.at);
+                    if(x==null)put(r);
+                    else db.execSQL("INSERT OR IGNORE INTO matches VALUES (?,?)",new String[]{x,r.id});
+                }
+            }
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
+    int[] importAll(List<Row> rows){
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        int added=0,matched=0;
+        try{
+            for(Row r:rows){
+                if(find("SELECT id FROM entries WHERE id=?",r.id)!=null)continue;
+                String match=find("SELECT id FROM entries WHERE source IN ('n','m','b') AND stamp BETWEEN ? AND ? AND cents=? AND kind=? ORDER BY abs(stamp-?),source DESC LIMIT 1",
+                    ""+(r.at-120000),""+(r.at+120000),""+r.amt,""+r.kind,""+r.at);
+                if(match!=null){
+                    db.delete("entries","id=?",new String[]{match});
+                    db.execSQL("INSERT OR IGNORE INTO matches VALUES (?,?)",new String[]{r.id,match});
+                    matched++;
+                }
+                put(r);added++;
+            }
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+        return new int[]{added,matched};
+    }
+    List<Row> rows(Period p){
+        ArrayList<Row> list=new ArrayList<>();
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,stamp,cents,kind,cat,source FROM entries WHERE stamp>=? AND stamp<? ORDER BY stamp DESC,id",new String[]{""+p.from,""+p.to})){
+            while(c.moveToNext())list.add(new Row(c.getString(0),c.getLong(1),c.getLong(2),c.getInt(3),c.getInt(4),c.getString(5)));
+        }
+        return list;
+    }
+    Summary summary(Period p,List<Row> list){
+        Summary s=new Summary();for(Row r:list)s.add(r);
+        s.unclear=Integer.parseInt(find("SELECT count(*) FROM gaps WHERE stamp>=? AND stamp<?",""+p.from,""+p.to));return s;
+    }
+    Summary summary(Period p){return summary(p,rows(p));}
+    void wipe(){
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{for(String t:new String[]{"entries","gaps","matches","todo"})db.delete(t,null,null);db.setTransactionSuccessful();}
+        finally{db.endTransaction();}
+    }
+}

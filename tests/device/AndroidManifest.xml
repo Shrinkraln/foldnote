@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.qyh.wxbook.checks">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+  <application android:label="Local checks"/>
+  <instrumentation android:name="io.qyh.wxbook.UpgradeSeed" android:targetPackage="io.qyh.wxbook"/>
+  <instrumentation android:name="io.qyh.wxbook.WireChecks" android:targetPackage="io.qyh.wxbook"/>
+  <instrumentation android:name="io.qyh.wxbook.DeviceChecks" android:targetPackage="io.qyh.wxbook"/>
+</manifest>

@@ -1,0 +1,25 @@
+PASS: 41 assertions.
+INSTRUMENTATION_RESULT: migration=PASS 1.0 -> 1.1, 4735 cents preserved
+INSTRUMENTATION_RESULT: passed=PASS 89
+INSTRUMENTATION_CODE: -1
+INSTRUMENTATION_RESULT: graph=PASS mock OAuth, refresh, self-only summary, week/month, no duplicate
+INSTRUMENTATION_RESULT: transport=PASS. All HTTP responses from local fixtures. No socket or real account.
+INSTRUMENTATION_RESULT: weixin=PASS QR + validation, 1 pair, 3 entries, 4 replies, no outsider or group, replay, pause
+INSTRUMENTATION_CODE: -1
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=Shouzhi Local, O=Personal Tools
+Signer #1 certificate SHA-256 digest: 4db6ee7f7763df7ee35b350608083e74907968f7d8d71ddd6e95b5d4f7bbee33
+Signer #1 certificate SHA-1 digest: eb712ec73a42a40576c0164daf1c2e4e25dc6025
+Signer #1 certificate MD5 digest: f02833dcfcf26f10e760ecd3a3528862
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 3072
+Signer #1 public key SHA-256 digest: e5edb4b7ff6f953d6f83683bc686510bf74cce44cbbaabe475616feffa4fc64e
+Signer #1 public key SHA-1 digest: 1de767e6f52299dd6711be23ef990a4173d3f2ee
+Signer #1 public key MD5 digest: 43f87b74db34e436310445ab5ed4a2cc

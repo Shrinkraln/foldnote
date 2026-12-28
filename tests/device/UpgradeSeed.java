@@ -1,0 +1,20 @@
+package io.qyh.wxbook;
+import android.app.*;
+import android.content.*;
+import android.os.Bundle;
+import static io.qyh.wxbook.Ledger.*;
+/** Optional pre-upgrade check on the developer's disposable emulator only. */
+public class UpgradeSeed extends Instrumentation {
+  public void onCreate(Bundle args){super.onCreate(args);start();}
+  public void onStart(){
+    Bundle out=new Bundle();
+    try{
+      Context ctx=getTargetContext();
+      if(!"1.0".equals(ctx.getPackageManager().getPackageInfo(ctx.getPackageName(),0).versionName)
+           ||Prefs.of(ctx).contains("refresh")||!android.os.Build.FINGERPRINT.contains("generic"))throw new IllegalStateException();
+      Book b=Book.get(ctx);
+      b.put(new Row("simulator_only_100",1609459200000L,4735,OUT,9,"m"));
+      out.putString("seed","PASS "+b.getReadableDatabase().getVersion());finish(Activity.RESULT_OK,out);
+    }catch(Throwable e){out.putString("error",android.util.Log.getStackTraceString(e));finish(Activity.RESULT_CANCELED,out);}
+  }
+}

@@ -1,0 +1,180 @@
+package io.qyh.wxbook;
+
+import android.app.*;
+import android.content.*;
+import android.os.*;
+import org.json.*;
+import java.net.SocketTimeoutException;
+import java.util.Locale;
+import static io.qyh.wxbook.Ledger.*;
+
+public final class BotService extends Service {
+    static final String ALIAS="shouzhi-weixin", ACCOUNT="wxAuth", OWNER="wxOwner", STATE="wxState", PAUSE="io.qyh.wxbook.PAUSE";
+    static final String CHANNEL="assistant-v1";
+    static final int ID=891;
+    static volatile boolean running;
+    private volatile boolean done;
+    private final Ilink api=new Ilink();
+    private SharedPreferences prefs;
+    private Thread worker;
+    private String auth;
+    private long changed;
+    static void launch(Context c){
+        c.startForegroundService(new Intent(c,BotService.class));
+    }
+    static void pause(Context c){
+        Prefs.of(c).edit().putString(STATE,"已暂停").apply();
+        c.stopService(new Intent(c,BotService.class));
+    }
+    static synchronized void unlink(Context c){
+        pause(c);
+        Prefs.of(c).edit().remove(ACCOUNT).remove(OWNER).remove(STATE).remove("wxCursor").remove("wxPair").remove("wxUntil")
+            .remove("wxError").remove("wxLast").remove("wxPoll").commit();
+        Book.get(c).getWritableDatabase().delete("todo","channel='wechat'",null);
+    }
+    static synchronized void store(Context c,JSONObject account)throws Exception{
+        String encrypted=Prefs.wrap(account.toString(),ALIAS);
+        unlink(c);
+        Prefs.of(c).edit().putString(ACCOUNT,encrypted).commit();
+        renew(c);
+    }
+    static synchronized void renew(Context c)throws Exception{
+        String phrase=String.format(Locale.US,"配对 %08d",Ilink.RAND.nextInt(100000000));
+        Prefs.of(c).edit().putString("wxPair",Prefs.wrap(phrase,ALIAS)).putLong("wxUntil",System.currentTimeMillis()+600000).commit();
+    }
+    static String phrase(SharedPreferences p)throws Exception{
+        if(p.getLong("wxUntil",0)<System.currentTimeMillis()||!p.contains("wxPair"))return "";
+        return Prefs.open(p.getString("wxPair",""),ALIAS);
+    }
+    static synchronized String ownerGate(Context c,String sender,String input,String auth)throws Exception{
+        SharedPreferences p=Prefs.of(c);
+        if(sender.isEmpty()||!auth.equals(p.getString(ACCOUNT,"")))return null;
+        if(p.contains(OWNER))return hash(sender).equals(p.getString(OWNER,""))?"":null;
+        String wanted=phrase(p);
+        if(wanted.isEmpty()||!wanted.replace(" ","").equals(input.replace(" ","")))return null;
+        if(!p.edit().putString(OWNER,hash(sender)).remove("wxPair").remove("wxUntil").commit())return null;
+        c.sendBroadcast(new Intent(Prefs.UPDATE).setPackage(c.getPackageName()));
+        return "配对完成。发「帮助」查看指令，或试试「本周账单」。";
+    }
+    public IBinder onBind(Intent i){return null;}
+    public void onCreate(){
+        super.onCreate();prefs=Prefs.of(this);
+        NotificationChannel channel=new NotificationChannel(CHANNEL,"微信助手运行状态",NotificationManager.IMPORTANCE_LOW);
+        channel.setShowBadge(false);
+        getSystemService(NotificationManager.class).createNotificationChannel(channel);
+    }
+    private Notification notification(String state){
+        int flags=PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent open=PendingIntent.getActivity(this,91,new Intent(this,Home.class).setAction("io.qyh.wxbook.DESK"),flags);
+        PendingIntent pause=PendingIntent.getService(this,92,new Intent(this,BotService.class).setAction(PAUSE),flags);
+        return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle("收支小记 · 微信助手").setContentText(state).setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_SERVICE).setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause,"暂停",pause).build()).build();
+    }
+    public int onStartCommand(Intent intent,int flags,int id){
+        if(intent!=null&&PAUSE.equals(intent.getAction())){
+            prefs.edit().putString(STATE,"已暂停").apply();stopSelf();return START_NOT_STICKY;
+        }
+        if(worker!=null)return START_NOT_STICKY;
+        auth=prefs.getString(ACCOUNT,"");
+        if(auth.isEmpty()){stopSelf();return START_NOT_STICKY;}
+        startForeground(ID,notification("连接中"));running=true;
+        prefs.edit().putString(STATE,"连接中").apply();
+        worker=new Thread(this::loop,"weixin-text");worker.start();
+        sendBroadcast(new Intent(Prefs.UPDATE).setPackage(getPackageName()));
+        return START_NOT_STICKY;
+    }
+    public void onDestroy(){
+        done=true;running=false;api.close();if(worker!=null)worker.interrupt();
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        sendBroadcast(new Intent(Prefs.UPDATE).setPackage(getPackageName()));super.onDestroy();
+    }
+    boolean usable(){return !done && auth.equals(prefs.getString(ACCOUNT,""));}
+    void state(String v){
+        if(!usable()||v.equals(prefs.getString(STATE,"")))return;
+        prefs.edit().putString(STATE,v).apply();
+        try{getSystemService(NotificationManager.class).notify(ID,notification(v));}catch(RuntimeException ignored){}
+        sendBroadcast(new Intent(Prefs.UPDATE).setPackage(getPackageName()));
+    }
+    void waitFor(int ms){try{Thread.sleep(ms);}catch(InterruptedException e){Thread.currentThread().interrupt();done=true;}}
+    void loop(){
+        JSONObject account=null;
+        try{
+            account=new JSONObject(Prefs.open(auth,ALIAS));
+            String cursor=prefs.contains("wxCursor")?Prefs.open(prefs.getString("wxCursor",""),ALIAS):"";
+            if(usable())api.presence(account,true);
+            int backoff=2500,timeout=40000;
+            state(prefs.contains(OWNER)?"正在接收私聊":"等待配对口令");
+            while(usable()){
+                try{
+                    long before=SystemClock.elapsedRealtime();
+                    JSONObject data;
+                    try{data=api.updates(account,cursor,timeout);}
+                    catch(SocketTimeoutException e){
+                        if(SystemClock.elapsedRealtime()-before<timeout-1000)throw e;
+                        waitFor(550);continue;
+                    }
+                    if(!usable())break;
+                    JSONArray items=data.optJSONArray("msgs");
+                    if(items!=null)for(int i=0;i<items.length()&&usable();i++){
+                        JSONObject m=items.optJSONObject(i);
+                        if(m!=null&&Ilink.direct(m))handle(account,m);
+                    }
+                    if(!usable())break;
+                    timeout=Math.min(75000,Math.max(20000,data.optInt("longpolling_timeout_ms",35000)+5000));
+                    String after=data.optString("get_updates_buf","");
+                    if(!after.isEmpty()&&!cursor.equals(after)){
+                        String encoded=Prefs.wrap(after,ALIAS);
+                        synchronized(BotService.class){
+                            if(usable())prefs.edit().putString("wxCursor",encoded).commit();
+                        }
+                        cursor=after;
+                    }
+                    long now=System.currentTimeMillis();
+                    if(now-changed>60000){prefs.edit().putLong("wxPoll",now).apply();changed=now;}
+                    backoff=2500;state(prefs.contains(OWNER)?"正在接收私聊":"等待配对口令");
+                    if(SystemClock.elapsedRealtime()-before<750)waitFor(850);
+                }catch(Exception ex){
+                    if(!usable())break;
+                    int code=ex instanceof Ilink.Failure?((Ilink.Failure)ex).code:0;
+                    if(code==-14||code==401||code==403){state("微信授权失效，请解绑并重新连接");break;}
+                    state("连接中断，稍后重试"+(code==0?"":"（"+code+"）"));waitFor(backoff);backoff=Math.min(90000,backoff*2);
+                }
+            }
+        }catch(Exception e){state("无法读取本机授权，请解绑后重新连接");}
+        finally{
+            if(!done)stopSelf();
+            if(done&&account!=null&&auth.equals(prefs.getString(ACCOUNT,""))&&"已暂停".equals(prefs.getString(STATE,""))){
+                Thread.interrupted();
+                new Ilink().presence(account,false);
+            }
+        }
+    }
+    void handle(JSONObject account,JSONObject in)throws Exception{
+        if(!usable())return;
+        String sender=in.getString("from_user_id"),input=Ilink.request(in),eid=Ilink.event(in);
+        long now=System.currentTimeMillis(),at=in.optLong("create_time_ms",0);
+        if(at<account.optLong("since",0)-60000L||at<=0||at>now+60000||at<now-86400000L)return;
+        if(!in.isNull("to_user_id")&&!in.optString("to_user_id","").isEmpty()&&!account.getString("bot").equals(in.getString("to_user_id")))return;
+        String reply=ownerGate(this,sender,input,auth);
+        if(reply==null||!usable())return;
+        if(reply.isEmpty()){
+            if(now-at>600000L||input.isEmpty()){
+                reply=input.isEmpty()?"目前只接收单条文字。试试「记账 午饭18」。":"这条消息延迟超过 10 分钟，未执行，请重新发送。";
+            }else{
+                try{reply=new Desk(Book.get(this)).run("wechat",eid,input,Math.min(at,now),now);}
+                catch(Exception e){reply="处理没有完成。请查看「最近流水」后再试。";}
+            }
+        }
+        if(reply==null||!usable())return;
+        try{
+            api.send(account,in,reply,eid);
+            if(usable())prefs.edit().putLong("wxLast",System.currentTimeMillis()).remove("wxError").apply();
+        }catch(Exception e){
+            if(usable())prefs.edit().putString("wxError","上次回复未确认送达，操作可能已执行，请核对流水。").apply();
+            if(e instanceof Ilink.Failure&&((Ilink.Failure)e).code==-14)throw e;
+        }
+        if(usable())sendBroadcast(new Intent(Prefs.UPDATE).setPackage(getPackageName()));
+    }
+}

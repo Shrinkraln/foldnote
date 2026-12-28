@@ -1,0 +1,2 @@
+f02f65ad874a42a9294bcd7fadbd9eba57a19fa83015ad6c1d779786ec5d6c6d  Shouzhi-WeChat.apk
+8c9afeb3c05ea2a6c3fc5201833f0206b351ee249dc49ff71c190f2a634366d2  Shouzhi-WeChat-Guide.md
