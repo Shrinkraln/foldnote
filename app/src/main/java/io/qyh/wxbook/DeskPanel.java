@@ -35,18 +35,20 @@ final class DeskPanel {
         boolean paired=p.contains(BotService.OWNER),auth=p.contains(BotService.ACCOUNT),running=BotService.running;
         connection(auth,paired,running);
         LinearLayout energy=a.card(WHITE);a.section(energy,"power  收信模式");
-        boolean eco=p.getBoolean(Pace.KEY,true);
+        Pace.Mode current=Prefs.mode(p);
         a.gap(energy,6);LinearLayout modes=a.line();energy.addView(modes);
-        for(String mode:new String[]{"eco","live"}){
-            boolean first=mode.equals("eco"),chosen=first==eco;
-            if(!first)a.gap(modes,6);
-            a.flex(modes,a.button(first?"eco  省电":"live  实时",chosen?BLACK:SUB,chosen?SEA:BG,()->{
-                p.edit().putBoolean(Pace.KEY,first).apply();a.render(true);
-            }));
+        for(Pace.Mode mode:Pace.Mode.values()){
+            boolean chosen=mode==current;
+            if(modes.getChildCount()>0)a.gap(modes,6);
+            TextView button=a.button(mode.id+"\n"+mode.label,chosen?BLACK:SUB,chosen?SEA:BG,()->{
+                if(!chosen){p.edit().putString(Pace.KEY,mode.id).apply();a.render(true);}
+            });
+            button.setSelected(chosen);button.setTextSize(13);a.pad(button,2,8,2,8);a.flex(modes,button);
         }
-        a.gap(energy,5);
-        a.small(energy,eco?"息屏空闲时，每轮收信后多等 90 秒。亮屏即恢复，连续对话保持及时。":"保持长轮询，息屏回复更快，可能增加耗电。");
-        a.small(energy,"无网络时等待系统通知。暂停微信助手可停止收信，支付预记和报告仍按各自设置运行。");
+        a.gap(energy,6);
+        a.small(energy,current.description);
+        a.small(energy,"支付预记和邮件独立运行。");
+        quick(energy,"power .v","本机收信统计");
         LinearLayout box=a.card(WHITE);a.section(box,"快捷查询");
         a.small(box,"点按运行。输入 cat 可查看所有分类码。");
         quick(box,"sum m .c f","本月餐饮");
@@ -127,7 +129,7 @@ final class DeskPanel {
             return;
         }
         String status=p.getString(BotService.STATE,"");
-        if(running||status.contains("授权"))a.small(wx,status);
+        if(running||status.contains("授权")||BotService.EXPIRED.equals(status))a.small(wx,status);
         else a.small(wx,"请从这里启动。重启手机或被系统停止后需手动恢复。");
         if(running&&!paired){
             String pin="";

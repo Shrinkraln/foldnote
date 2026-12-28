@@ -11,6 +11,10 @@ import java.util.Base64;
 final class Prefs {
     static final String UPDATE="io.qyh.wxbook.REFRESH",ALIAS="wxbook1";
     static SharedPreferences of(Context c){return c.getSharedPreferences("private",Context.MODE_PRIVATE);}
+    static Pace.Mode mode(SharedPreferences p){
+        if(p.contains(Pace.KEY))return Pace.Mode.from(p.getString(Pace.KEY,"eco"));
+        return p.getBoolean(Pace.LEGACY,true)?Pace.Mode.ECO:Pace.Mode.LIVE;
+    }
     private static synchronized SecretKey key(String alias)throws Exception {
         KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
         if(ks.containsAlias(alias))return (SecretKey)ks.getKey(alias,null);

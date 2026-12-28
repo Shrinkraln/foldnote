@@ -4,23 +4,29 @@ import android.content.*;
 import android.net.*;
 import android.os.*;
 
-/** One callback per running assistant. A missing default network blocks the next request. */
+/** One set of listeners per running assistant. Never schedules an alarm or takes a wake lock. */
 final class LinkWait {
     final Context context;
     final ConnectivityManager net;
     final PowerManager power;
     final SharedPreferences p;
     private boolean monitor,receiver,closed;
-    private long generation;
+    private long offSince=-1;
     private final ConnectivityManager.NetworkCallback changes=new ConnectivityManager.NetworkCallback(){
         @Override public void onAvailable(Network network){signal();}
         @Override public void onLost(Network network){signal();}
     };
     private final BroadcastReceiver display=new BroadcastReceiver(){
-        @Override public void onReceive(Context c,Intent i){signal();}
+        @Override public void onReceive(Context c,Intent i){
+            synchronized(LinkWait.this){
+                if(Intent.ACTION_SCREEN_ON.equals(i.getAction()))offSince=-1;
+                syncScreen(SystemClock.elapsedRealtime());
+                signal();
+            }
+        }
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener mode=(prefs,key)->{
-        if(Pace.KEY.equals(key)||BotService.OWNER.equals(key))signal();
+        if(Pace.KEY.equals(key)||BotService.OWNER.equals(key)||"wxUntil".equals(key))signal();
     };
     LinkWait(Context context){
         this.context=context;
@@ -36,28 +42,43 @@ final class LinkWait {
             else context.registerReceiver(display,f);
             receiver=true;
         }catch(RuntimeException ignored){}
+        syncScreen(SystemClock.elapsedRealtime());
         p.registerOnSharedPreferenceChangeListener(mode);
     }
-    private synchronized void signal(){generation++;notifyAll();}
+    private synchronized void signal(){notifyAll();}
+    private void syncScreen(long now){
+        if(power.isInteractive())offSince=-1;
+        else if(offSince<0)offSince=now;
+    }
     boolean connected(){
-        if(!monitor)return true; // Callback registration failed. Use bounded failure backoff instead.
+        if(!monitor)return true; // Without callback delivery, fall back to bounded error backoff.
         try{return net.getActiveNetwork()!=null;}catch(RuntimeException ignored){return true;}
     }
-    // Callback arrives before or after inspection. Re-check while holding the signal lock.
-    synchronized boolean online()throws InterruptedException{
-        while(!closed&&!connected())wait();
-        return !closed;
-    }
-    synchronized void pause(Pace policy,long base)throws InterruptedException{
-        if(closed||!connected())return;
-        long now=SystemClock.elapsedRealtime();
-        long gap=policy.delay(now,base,p.getBoolean(Pace.KEY,true),p.contains(BotService.OWNER),power.isInteractive());
-        if(gap<=0)return;
-        long deadline=now+gap,version=generation;
-        while(!closed&&version==generation&&gap>0){
-            wait(gap);
-            gap=deadline-SystemClock.elapsedRealtime();
+
+    // All paths, including reconnect and fast responses, pass here before the next request.
+    // A paired phone without a network or in screen-only mode can sleep indefinitely.
+    synchronized boolean await(Pace policy,PollStats stats,Runnable offline)throws InterruptedException{
+        boolean reported=false;
+        while(!closed){
+            boolean paired=p.contains(BotService.OWNER);
+            long left=paired?Pace.FOREVER:p.getLong("wxUntil",0)-System.currentTimeMillis();
+            if(left<=0)return false;
+            long now=SystemClock.elapsedRealtime();
+            syncScreen(now);
+            long gap=policy.remaining(now,Prefs.mode(p),paired,offSince);
+            if(!connected()){
+                stats.mark("offline");
+                if(!reported){offline.run();reported=true;}
+                gap=Pace.FOREVER;
+            }else if(gap==0)return true;
+            else if(gap==Pace.FOREVER){
+                stats.mark("sleep");
+                if(!receiver)gap=90000; // No screen events. Recheck locally without using the network.
+            }else stats.mark(policy.failures>0?"retry":"waiting");
+            long delay=Math.min(gap,left);
+            if(delay==Pace.FOREVER)wait();else wait(delay);
         }
+        return false;
     }
     void close(){
         synchronized(this){closed=true;notifyAll();}

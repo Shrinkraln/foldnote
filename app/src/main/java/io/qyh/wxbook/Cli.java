@@ -76,7 +76,7 @@ final class Cli {
         if(topic.matches("y|n|ok|cancel|pending"))return info(Terminal.DRAFT);
         if(topic.equals("zh"))return info(Terminal.ZH);
         if(topic.matches("history|clear"))return info("usage: history | history .c | clear\n# 仅限本机终端\n# clear 清屏，history .c 同时清除输入历史\n# 不删除账目或草稿");
-        if(topic.equals("power"))return info("usage: power [eco|live]\n  eco   息屏空闲时在两次收信间等待 90 秒\n  live  保持长轮询，较耗电\n# 亮屏即结束省电等待。与通知、邮件独立。");
+        if(topic.equals("power"))return info(Pace.MAN);
         if(topic.equals("status"))return info("usage: status\n# 查看本机服务状态，不连接外部服务");
         if(topic.matches("version|[.]version"))return info("shouzhi "+Terminal.VERSION);
         if(!topic.matches("help|man|[.]h|[.]help|"))throw new Bad("no manual entry\nhint: help");
@@ -102,8 +102,8 @@ final class Cli {
             Cli r=new Cli(Op.SESSION);r.title=head+(t.isEmpty()?"":" .c");return r;
         }
         if(head.equals("power")){
-            if(t.size()>1||(!t.isEmpty()&&!t.get(0).toLowerCase(Locale.ROOT).matches("eco|live")))
-                throw new Bad("usage: power [eco|live]");
+            if(t.size()>1||(!t.isEmpty()&&!t.get(0).toLowerCase(Locale.ROOT).matches("eco|live|sleep|[.]v")))
+                throw new Bad(Pace.USAGE);
             Cli r=new Cli(Op.POWER);r.title=t.isEmpty()?"":t.get(0).toLowerCase(Locale.ROOT);return r;
         }
         if(head.matches("version|[.]version|status")){

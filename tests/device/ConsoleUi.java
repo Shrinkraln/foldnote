@@ -48,8 +48,15 @@ public final class ConsoleUi extends Instrumentation {
             shot("start");
             runOnMainSync(()->{shell.fill("pe",false);shell.complete();});
             check(ui.panel.editor.getText().toString().equals("pending "),"tab");
+            dispatch("power sleep");
+            check(Prefs.mode(p)==Pace.Mode.SLEEP,"sleep");
+            dispatch("power 。v");
+            check(shell.log.screen.getLast().out.contains("stopped")&&Prefs.mode(p)==Pace.Mode.SLEEP,"view stats");
+            dispatch("power eco");
+            check(Prefs.mode(p)==Pace.Mode.ECO,"eco");
+            dispatch("clear");
             dispatch("power");
-            check(shell.log.screen.getLast().out.contains("eco"),"power default");
+            check(shell.log.screen.getLast().out.contains("eco"),"power read");
             dispatch("o f 9.49 华莱士");
             check(shell.log.confirming()&&shell.log.screen.size()==2,"draft");
             check(shell.keys.getChildCount()>=3&&ui.panel.editor.getText().length()==0,"keys");

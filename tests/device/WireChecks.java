@@ -20,13 +20,13 @@ import static io.qyh.wxbook.Ledger.*;
  * Do not build the instrumentation classes into an application.
  */
 public class WireChecks extends Instrumentation {
-    int count;boolean offline;
+    int count;boolean offline,screen;
     static final String SENDER="sim-owner", ID="sim-bot";
     volatile String owner,phrase,fail;
     volatile int inbox,submitted,opened,closed;
     final List<String> replies=new CopyOnWriteArrayList<>(),mails=new CopyOnWriteArrayList<>();
     public void onCreate(Bundle args){
-        super.onCreate(args);offline="yes".equals(args.getString("offline"));owner=args.getString("owner","");start();
+        super.onCreate(args);screen="yes".equals(args.getString("screen"));offline="yes".equals(args.getString("offline"));owner=args.getString("owner","");start();
     }
     void check(boolean ok,String name){if(!ok)throw new AssertionError(name);count++;}
     JSONObject inbound(String user,int id,String text)throws Exception{
@@ -118,6 +118,41 @@ public class WireChecks extends Instrumentation {
             throw new IOException();
         }
     }
+    private void signal(String name){
+        Bundle state=new Bundle();state.putString("display",name);sendStatus(2,state);
+    }
+    private void testScreen(Context ctx,SharedPreferences p,Book db,Bundle results)throws Exception{
+        String savedMode=p.getString(Pace.KEY,null);
+        PowerManager power=ctx.getSystemService(PowerManager.class);
+        try{
+            Desk shell=new Desk(db);
+            check(power.isInteractive(),"start with display on");
+            check(shell.power("sleep").startsWith("ok: power  sleep"),"set sleep");
+            signal("turn-off");
+            for(int i=0;i<450&&!BotService.statistics().contains("state      sleep");i++)Thread.sleep(200);
+            check(!power.isInteractive()&&BotService.statistics().contains("state      sleep"),"sleep gate");
+            int before=inbox;
+            Thread.sleep(5500);
+            String snapshot=shell.power(".v");
+            check(before==inbox&&snapshot.contains("polls      "+before)&&snapshot.contains("state      sleep"),"no sleep polls");
+            check(snapshot.contains("screen_off 0")&&!snapshot.contains(phrase)&&!snapshot.contains(SENDER),"session totals only");
+            signal("turn-on");
+            for(int i=0;i<500&&inbox==before;i++)Thread.sleep(200);
+            check(power.isInteractive()&&inbox>before&&BotService.running,"wake resumes");
+            results.putString("screen","PASS real emulator screen cycle, no requests during sleep, automatic resume");
+        }finally{p.edit().putString(Pace.KEY,savedMode).commit();}
+    }
+    private void testExpiry(Context ctx,SharedPreferences pref,Bundle results)throws Exception{
+        BotService.launch(ctx);
+        for(int i=0;i<200&&!"等待网络恢复".equals(pref.getString(BotService.STATE,""));i++)Thread.sleep(150);
+        check(BotService.running&&opened==0&&inbox==0,"waiting for first pair offline");
+        pref.edit().putLong("wxUntil",System.currentTimeMillis()+1500).commit();
+        for(int i=0;i<200&&BotService.running;i++)Thread.sleep(150);
+        check(!BotService.running&&BotService.EXPIRED.equals(pref.getString(BotService.STATE,"")),"auto stop unpaired");
+        check(opened==0&&inbox==0&&closed==0,"expired offline, no network calls");
+        BotService.renew(ctx);
+        results.putString("expiry","PASS unpaired service stopped while offline, no network calls");
+    }
     public void onStart(){
         Bundle results=new Bundle();
         Context ctx=getTargetContext();
@@ -138,6 +173,7 @@ public class WireChecks extends Instrumentation {
             check(client.status(Ilink.FIRST,ticket,"").getString("status").equals("need_verifycode"),"extra verification");
             JSONObject ok=client.status(Ilink.FIRST,ticket,"4444");
             BotService.store(ctx,Ilink.account(ok));
+            if(offline)testExpiry(ctx,pref,results);
             phrase=BotService.phrase(pref);
             BotService.launch(ctx);
             if(offline){
@@ -153,12 +189,17 @@ public class WireChecks extends Instrumentation {
             check(replies.get(0).contains("配对完成")&&replies.get(1).contains("待记 1")&&replies.get(2).contains("1 笔")&&replies.get(3).contains("9.49")&&replies.get(3).contains("华莱士"),"full flow");
             check(replies.get(1).startsWith("wx@book:~$ o f ")&&replies.get(2).contains("ok: 已记入")&&replies.get(3).contains("TIME   DIR"),"terminal output");
             check(Prefs.open(pref.getString("wxCursor",""),BotService.ALIAS).equals("next-1"),"cursor in keystore");
+            if(screen)testScreen(ctx,pref,db,results);
             BotService.pause(ctx);
             for(int i=0;i<70&&(BotService.running||closed==0);i++)Thread.sleep(130);
             check(!BotService.running&&closed==1,"foreground pause");
+            int stoppedAt=inbox;
+            Thread.sleep(2300);
+            check(inbox==stoppedAt&&BotService.statistics().contains("stopped"),"pause stopped all polls");
             if(offline)results.putString("offline","PASS no polls when offline, resumed on system callback");
             results.putString("weixin","PASS QR + validation, 1 pair, 1 CLI entry, 4 replies, no outsider or group, replay, pause");
             BotService.unlink(ctx);
+            check(!BotService.statistics().contains("polls"),"unlink forgets counters");
             if(!owner.isEmpty()){
                 check(Outlook.isOwner(owner),"owner hash");
                 Uri start=Outlook.start(ctx,"00000000-0000-0000-0000-000000000000");

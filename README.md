@@ -1,4 +1,4 @@
-# 收支小记 1.3 · 安卓单机版
+# 收支小记 1.4 · 安卓单机版
 
 个人微信流水记录与 Outlook 自寄，Android 8.0（API 26）及以上。使用 Android SDK 35、Java 8 语法、Android 系统控件和 SQLite。微信 ClawBot 文字接入按腾讯公开协议实现，二维码使用 ZXing Core 3.5.3。无需常开电脑、Python 服务、AstrBot 或模型账户。详见[手机设置](Shouzhi-WeChat-Guide.md)、[命令速查](COMMANDS.md)和[更新记录](CHANGELOG.md)。
 
@@ -23,12 +23,26 @@ sum m .c f
 
 打开应用进入本机终端。屏幕下方固定输入栏和快捷键。使用 `man out`、`man ls`、`status` 和 `power` 查看说明与当前状态。支持 `Tab`、上下方向键、回车、`clear`、`history` 和 `history .c`。微信只接收文字命令，使用原生聊天气泡。详见 [命令速查](COMMANDS.md)。
 
-**默认启用 `power eco`**。助手需用户自行启动。配对后，如屏幕关闭、上一轮为空且近期无消息，收信线程会多等 90 秒。亮屏或模式变更会结束这段等待。收到消息后的 75 秒内优先连续对话。用 `power live` 可关闭息屏间隔。通知预记和 Outlook 报告独立运行。系统休眠、网络超时或错误退避仍可能延迟回复。
+在「助手」选择收信模式，或在本机和已配对微信中输入 `power` 查看选项。升级后沿用 1.3 的模式，首次使用默认 `eco`。只有手动启动助手才会开始收信。支付通知预记和 Outlook 报告各自独立。
 
-- 没有默认网络时，前台服务等待连接恢复回调。网络回调注册失败时使用有限重试频率。连续错误退避上限 180 秒，短时间空返回退避上限 30 秒。
-- 取消未使用的周期轮询时间写入。新消息游标仍会加密保存。没有新增唤醒锁、精确闹钟、权限或后台常驻服务。
-- 已有持久化寄信任务等待联网时，下一次提醒设在下个报告时间。系统拒绝安排任务时保留补偿重试。
-- 模拟连续一小时无消息、每次收信持续 35 秒，亮屏或 live 模式会发起 103 次请求，息屏 eco 模式发起 29 次。只计算请求次数，未测量物理电量。
+| 命令 | 适合的场景 | 配对后的行为 |
+|---|---|---|
+| `power eco` | 平时使用 | 息屏且空闲时，按 90、180、300 秒逐步增加额外等待。亮屏结束省电等待 |
+| `power sleep` | 只在用手机时交互 | 息屏后不再发起收信请求，亮屏后自动恢复。已发出的请求可以结束 |
+| `power live` | 希望尽快收到回复 | 不添加息屏等待，可能增加耗电 |
+| `power .v` | 查看实际请求数 | 显示运行时长、总收信请求数、其中息屏次数和异常计数。只读，不切换模式 |
+
+- `eco` 在每次请求完成时判断空闲时间，从最近一次息屏或有效对话中较晚的一刻算起。满 5 分钟使用 180 秒，满 15 分钟使用 300 秒。最近一次处理本人新文字后的 75 秒内不增加息屏等待。群聊、其他人和被过滤的重复记账指令不会刷新这个窗口。
+- `sleep` 可以让助手在息屏期间长时间没有新请求。超过 10 分钟的指令不再执行，亮屏后先用 `pending` 和 `ls d .v` 核对。正在执行的回复和收尾请求仍可结束。助手被系统停止时需手动恢复。
+- 没有默认网络时等待网络回调。配对口令失效后仍未配对，助手在下一次收信前退出，离线时也会检查。连续失败最多退避 180 秒。连续不足 15 秒就返回的空请求最多退避 30 秒。切换网络、亮屏和变更模式仍遵守重试间隔。系统休眠可能延长实际等待时间。
+- 计数只在内存中保存，暂停后可看最后一次运行，重新启动时重新计数，解绑或进程退出时清除。收信次数只计 getupdates，不计发信、扫码和邮件。计数不含消息正文，也不引入定时写入、闹钟、唤醒锁或权限。
+
+模拟已配对、全程无消息、每次空收信耗时 35 秒。下表为请求发起次数，未测量物理电量。
+
+| 时长 | 1.3 息屏 eco | 1.4 息屏 eco | 1.4 息屏 sleep | 1.4 亮屏 eco |
+|---|---:|---:|---:|---:|
+| 1 小时 | 29 | 14 | 0 | 103 |
+| 8 小时 | 231 | 89 | 0 | 823 |
 
 ## 构建
 
@@ -59,7 +73,7 @@ bash tests/run.sh
 | Timer.java、Delivery.java | 非精确闹钟、联网任务、恢复与投递处理 |
 | Cli.java、Types.java、Journal.java | 点号命令、固定分类码、筛选与草稿入账 |
 | Terminal.java、ConsolePanel.java、ConsoleSession.java | 纯文本结果、终端界面、会话内历史与补全 |
-| Pace.java、LinkWait.java | 轮询间隔、断网等待、亮屏和网络回调 |
+| Pace.java、LinkWait.java、PollStats.java | 轮询间隔、网络与屏幕回调、会话内收信统计 |
 | Desk.java、DeskPanel.java | 本机与微信文字指令，分别保存草稿，确认后执行写入 |
 | WeixinLogin.java、Ilink.java | 本人微信扫码、验证、HTTPS 与文本消息收发 |
 | BotService.java | 用户启动的前台服务，私聊配对、暂停、已处理消息过滤与断网退避 |
@@ -80,21 +94,21 @@ bash tests/run.sh
 
 ## 测试
 
-- tests/run.sh 对两份虚构样本做 41 项账本断言，另有 175 项命令和分类检查、72 项终端与省电检查。文件由 tests/examples.py 生成，复现生成过程需要 Python、openpyxl、XlsxWriter，直接运行断言不需 Python。两张表包含相同交易，请勿导入自己的真实账本。
-- Android 9 模拟器实测覆盖安装、本地界面、142 项设备断言、14 项界面检查以及微信、微软模拟收发。测试输出在 tests/results.txt 中。模拟连接在独立测试进程内使用本地 HTTP 响应，没有连接真实账户。
+- tests/run.sh 对两份虚构样本做 41 项账本断言，另有 175 项命令和分类检查、148 项终端与省电检查。文件由 tests/examples.py 生成，复现生成过程需要 Python、openpyxl、XlsxWriter，直接运行断言不需 Python。两张表包含相同交易，请勿导入自己的真实账本。
+- Android 9 模拟器实测覆盖安装、149 项设备断言、17 项界面检查、断网与息屏恢复以及微信、微软模拟收发。测试输出在 tests/results.txt 中。模拟连接在独立测试进程内使用本地 HTTP 响应，没有连接真实账户。
 - tests/device 仅用于隔离的 Android 9 空白模拟器。测试会改写模拟器的本地记录和设置，不可在个人手机上运行。设备测试的签名期望值对应本次发布证书。若自行构建，请同步修改 DeviceChecks.java 中的两处签名及回调 URI 期望值。使用自己的同一把测试密钥签署应用与测试包。
 
 ```bash
 bash tests/device/build-test.sh
 adb -e install -r build/local/Shouzhi.apk
 adb -e install -r build/instrumentation/check.apk
-adb -e shell am instrument -w io.qyh.wxbook.checks/io.qyh.wxbook.ConsoleUi
 adb -e shell am instrument -w io.qyh.wxbook.checks/io.qyh.wxbook.DeviceChecks
+adb -e shell am instrument -w io.qyh.wxbook.checks/io.qyh.wxbook.ConsoleUi
 adb -e shell am instrument -w io.qyh.wxbook.checks/io.qyh.wxbook.WireChecks
 ```
 
-ConsoleUi 应先于其他测试运行，需要无个人参数、无当天流水的初始测试设备，测试终端回调、补全与草稿取消。在断网的测试模拟器上，可为 WireChecks 加上 `-e offline yes`，看到 `waiting-for-reconnect` 后恢复设备的默认网络，检测事件驱动恢复。
+ConsoleUi 需要无个人参数和流水的初始测试设备，可保留 UpgradeSeed 的单笔测试流水。先执行 DeviceChecks 验证旧设置，再执行 ConsoleUi，后者会切换到 eco。若在单独的 Android 9 模拟器中复测断网和息屏，可用 `bash tests/device/verify-idle.sh` 替代最后一条 WireChecks 命令。该脚本需要初始 Wi-Fi 和移动数据均已开启的模拟器，会切换两种网络、休眠和唤醒屏幕。模拟器需支持前台服务并已有测试 APK 和配套测试包。
 
-默认 WireChecks 只模拟微信，加上参数 `-e owner <与测试包内校验值相符的虚构邮箱>` 可同时模拟发信。应先在自己的测试构建中将 TARGET 改为该虚构邮箱的校验值。UpgradeSeed 只适用于在旧版测试包里预置一条 47.35 元的虚构流水，检查覆盖安装迁移。测试代码与测试包均未打进交付 APK。
+默认 WireChecks 只模拟微信，加上参数 `-e owner <与测试包内校验值相符的虚构邮箱>` 可同时模拟发信。应先在自己的测试构建中将 TARGET 改为该虚构邮箱的校验值。UpgradeSeed 在 1.0 或 1.3 的隔离安装中预置一条 47.35 元的虚构流水。1.3 还会把测试设备设为 live，供升级验证。测试代码与测试包均未打进交付 APK。
 
 真机需另验微信插件的可用性、扫码和消息收发、通知显示金额、系统息屏调度、本人 Outlook 授权与实际收件。未在 Android 16 真机上验证。签名校验与模拟测试不能代替真机检查。

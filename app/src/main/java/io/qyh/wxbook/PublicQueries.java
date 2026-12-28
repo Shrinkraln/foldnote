@@ -37,7 +37,7 @@ final class PublicQueries {
         try{
             h.setConnectTimeout(11000);h.setReadTimeout(json==null?13000:40000);
             h.setInstanceFollowRedirects(false);h.setUseCaches(false);
-            h.setRequestProperty("User-Agent","Shouzhi/1.3 Android");
+            h.setRequestProperty("User-Agent","Shouzhi/"+Terminal.VERSION+" Android");
             if(bearer!=null)h.setRequestProperty("Authorization","Bearer "+bearer);
             if(json!=null)Ilink.post(h,json);
             if(h.getResponseCode()!=200)throw new IOException();

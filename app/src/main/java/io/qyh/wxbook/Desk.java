@@ -43,12 +43,11 @@ final class Desk {
     }
     String power(String option){
         android.content.SharedPreferences p=Prefs.of(book.getContextForQuery());
-        if(!option.isEmpty()&&!p.edit().putBoolean(Pace.KEY,option.equals("eco")).commit())
-            return "error: 无法保存模式";
-        boolean eco=p.getBoolean(Pace.KEY,true);
-        return (option.isEmpty()?"":"ok: ")+"power  "+(eco?"eco":"live")+
-            (eco?"\n# 息屏空闲时额外等待 90 秒，亮屏恢复":"\n# 持续长轮询，耗电可能较高")+
-            "\n# 不影响支付预记或定时邮件\nusage: power [eco|live]";
+        if(option.equals(".v"))return "power  "+Prefs.mode(p).id+"\n"+BotService.statistics();
+        if(!option.isEmpty()&&!p.edit().putString(Pace.KEY,option).commit())return "error: 无法保存模式";
+        Pace.Mode current=Prefs.mode(p);
+        return (option.isEmpty()?"":"ok: ")+"power  "+current.id+
+            "\n# "+current.description+"\n# 支付预记与定时邮件独立运行\n"+Pace.USAGE;
     }
     String status(String channel,long now){
         android.content.Context c=book.getContextForQuery();
@@ -60,7 +59,7 @@ final class Desk {
         return "shouzhi "+Terminal.VERSION+"  "+date(now,"MM/dd HH:mm")+" +08\n"+
             "session    "+channel+"\n"+
             "draft      "+(draft?"pending":"none")+"\n"+
-            "wechat     "+wx+"\n"+"power      "+(p.getBoolean(Pace.KEY,true)?"eco":"live")+"\n"+
+            "wechat     "+wx+"\n"+"power      "+Prefs.mode(p).id+"\n"+
             "capture    "+(p.getBoolean("capture",false)&&Payments.allowed(c)?"enabled":"off")+"\n"+
             "reports    "+(Timer.enabled(c)?"enabled":"off")+"\n"+
             "# 仅显示本机状态";
