@@ -3,7 +3,9 @@ import android.app.*;
 import android.content.*;
 import android.os.*;
 import android.graphics.*;
-import android.view.KeyEvent;
+import android.view.View;
+import android.view.inputmethod.InputMethodManager;
+import static io.qyh.wxbook.Ledger.*;
 import android.view.inputmethod.EditorInfo;
 import java.io.*;
 import java.util.concurrent.TimeUnit;
@@ -23,6 +25,75 @@ public final class ConsoleUi extends Instrumentation {
         Home.work.submit(()->{}).get(45,TimeUnit.SECONDS);
         runOnMainSync(()->{});
         waitForIdleSync();
+    }
+    void settle()throws Exception{
+        waitForIdleSync();
+        Home.work.submit(()->{}).get(45,TimeUnit.SECONDS);
+        runOnMainSync(()->{});
+        waitForIdleSync();
+    }
+    void tap(String description)throws Exception{
+        runOnMainSync(()->{
+            java.util.ArrayList<View> list=new java.util.ArrayList<>();
+            ui.getWindow().getDecorView().findViewsWithText(list,description,View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            for(View view:list)if(view.isClickable()&&description.contentEquals(view.getContentDescription())){
+                view.performClick();return;
+            }
+            throw new AssertionError("missing "+description);
+        });
+        settle();
+    }
+    void hideKeyboard()throws Exception{
+        runOnMainSync(()->ui.getSystemService(InputMethodManager.class)
+            .hideSoftInputFromWindow(ui.panel.editor.getWindowToken(),0));
+        SystemClock.sleep(550);waitForIdleSync();
+    }
+    void exerciseDashboard(ConsolePanel shell)throws Exception{
+        long at=System.currentTimeMillis();
+        long midnight=time(local(at).toLocalDate().atStartOfDay());
+        long step=Math.min(3600000,(at-midnight)/8);
+        Row[] data={
+            new Row("ui-demo-a",at-step,1850,OUT,0,"b","午餐",true),
+            new Row("ui-demo-b",at-step*2,1400,OUT,10,"m","冰美式",true),
+            new Row("ui-demo-c",at-step*3,300,OUT,3,"x","地铁",true),
+            new Row("ui-demo-d",at-step*4,900,OUT,2,"b","收纳袋",true),
+            new Row("ui-demo-e",at-step*5,200,REFUND,2,"x","差价退款",true),
+            new Row("ui-demo-f",at-step*6,16000,IN,15,"m","兼职",true),
+            new Row("ui-demo-g",at-step*7,5000,INTERNAL,17,"x","零钱充值",true)
+        };
+        Book book=ui.book;
+        try{
+            for(Row r:data)book.put(r);
+            tap("返回终端首页");
+            check(shell.log.welcome&&shell.today.count==7&&shell.today.net==4250,"today excludes income and transfers");
+            check(shell.today.value.getText().toString().contains("42.50"),"show net");
+            shot("today");
+            tap("隐藏首页金额");check(shell.today.masked&&!shell.today.value.getText().toString().contains("42.50"),"mask");
+            tap("概览");check(ui.tab==0,"overview navigation");
+            runOnMainSync(()->ui.ledger.period(true,0));settle();shot("overview");
+            tap("查看餐饮支出 ¥18.50");
+            check(ui.tab==1&&ui.ledger.category==0&&ui.ledger.kind==OUT,"chart to filtered rows");
+            check(ui.ledger.include(data[0])&&!ui.ledger.include(data[1]),"category inclusion");
+            runOnMainSync(()->{ui.ledger.reset();ui.render(false);});settle();
+            shot("entries");
+            runOnMainSync(()->ui.ledger.filter("美式"));settle();
+            check(ui.ledger.include(data[1])&&!ui.ledger.include(data[0]),"keyword");
+            runOnMainSync(()->{ui.ledger.kind=OUT;ui.ledger.filter("14");});settle();
+            check(ui.ledger.include(data[1])&&!ui.ledger.include(data[4]),"amount and kind");
+            runOnMainSync(()->ui.ledger.filter("￥14.0"));settle();
+            check(ui.ledger.include(data[1])&&!ui.ledger.include(data[0]),"decimal amount");
+            runOnMainSync(()->ui.ledger.filter("f"));settle();
+            check(ui.ledger.include(data[0])&&!ui.ledger.include(data[1]),"category alias, not code substring");
+            check(book.summary(Period.current(true,at)).size()==7,"view filters never alter report");
+            runOnMainSync(()->ui.ledger.reset());
+            tap("自动化");check(ui.tab==2,"automation navigation");shot("settings");
+            tap("终端");check(shell.today.masked&&shell.log.welcome,"remember hidden amount");
+            tap("显示首页金额");
+            tap("返回上次会话");check(shell.log.screen.size()==1&&!shell.log.welcome,"restore transcript");
+        }finally{
+            for(Row row:data)book.remove(row);
+            Prefs.of(ui).edit().remove(Today.MASK).commit();
+        }
     }
     void shot(String name)throws Exception{
         if(!capture)return;
@@ -45,7 +116,26 @@ public final class ConsoleUi extends Instrumentation {
             waitForIdleSync();
             ConsolePanel shell=ui.panel.terminal;
             check(ui.tab==Home.TERM&&ui.panel.editor!=null&&shell.log.welcome,"terminal first");
+            settle();
+            check(shell.today.count==0&&shell.today.detail.getText().toString().contains("暂无记录"),"empty day");
+            check(shell.today.card.getHeight()<ui.dp(200),"illustration does not expand the header");
+            if(ui.getResources().getConfiguration().screenHeightDp>=645&&ui.getResources().getConfiguration().fontScale<=1.0f){
+                View last=ui.body.getChildAt(ui.body.getChildCount()-1);
+                check(last.getBottom()<=ui.sc.getHeight(),"home controls fit without keyboard");
+            }
             shot("start");
+            tap("咖啡，填入 o c");
+            check(ui.panel.editor.getText().toString().equals("o c ")&&shell.log.screen.isEmpty(),"tap only fills category");
+            check(shell.amountPad&&ui.panel.editor.getSelectionStart()==4,"numeric keyboard after shortcut");
+            if(capture)SystemClock.sleep(4500);
+            shot("keyboard");
+            runOnMainSync(()->{ui.panel.editor.append("14.50");shell.note();});
+            check(!shell.amountPad&&ui.panel.editor.getText().toString().equals("o c 14.50 "),"switch to note preserves amount");
+            runOnMainSync(()->{shell.fill("12.50",false);shell.prefix("f");});
+            check(ui.panel.editor.getText().toString().equals("o f 12.50"),"number before category");
+            runOnMainSync(()->shell.prefix("c"));
+            check(ui.panel.editor.getText().toString().equals("o f 12.50"),"protect entered command");
+            hideKeyboard();
             runOnMainSync(()->{shell.fill("pe",false);shell.complete();});
             check(ui.panel.editor.getText().toString().equals("pending "),"tab");
             dispatch("power now");
@@ -70,6 +160,7 @@ public final class ConsoleUi extends Instrumentation {
             check(shell.log.screen.getLast().out.contains("eco"),"power read");
             dispatch("o f 9.49 华莱士");
             check(shell.log.confirming()&&shell.log.screen.size()==2,"draft");
+            check(!shell.amountPad,"text mode for confirmation");
             check(shell.keys.getChildCount()>=3&&ui.panel.editor.getText().length()==0,"keys");
             shot("console");
             dispatch("n");
@@ -89,6 +180,7 @@ public final class ConsoleUi extends Instrumentation {
             check(matches.size()==1&&matches.get(0).isClickable(),"schedule button");
             runOnMainSync(()->ui.go(Home.TERM));waitForIdleSync();
             check(ui.panel.editor!=null&&shell.log.screen.size()==1,"restore");
+            exerciseDashboard(shell);
             runOnMainSync(()->ui.finish());
             results.putString("terminal","PASS "+count);finish(Activity.RESULT_OK,results);
         }catch(Throwable bad){

@@ -22,9 +22,10 @@ import java.util.concurrent.ExecutorService;
 import static io.qyh.wxbook.Ledger.*;
 
 public final class Home extends Activity {
-    static final int INK=0xffe1e9f4,SUB=0xff9aaec3,SEA=0xff68e2b1,PALE=0xff1a3435,
-        DARK=0xff13232c,GOLD=0xffffce7d,WHITE=0xff121e2a,BG=0xff0b111a,RED=0xffff938d,
-        BLUE=0xff89cafa,LINE=0xff263849,BLACK=0xff081710,TERM=4;
+    static final int INK=0xffecf1f7,SUB=0xff9aaabd,SEA=0xff69e8ba,PALE=0xff183934,
+        DARK=0xff142c31,GOLD=0xffffc575,WHITE=0xff161f2b,BG=0xff0c121c,RED=0xffff9489,
+        BLUE=0xff8dcaff,LINE=0xff263342,BLACK=0xff082117,TERM=4;
+    final LedgerPanel ledger=new LedgerPanel(this);
     static final ExecutorService work=Executors.newSingleThreadExecutor();
     int tab=TERM,offset=0,visible=40;
     boolean month=false,busy=false;
@@ -33,7 +34,7 @@ public final class Home extends Activity {
     final BroadcastReceiver updated=new BroadcastReceiver(){public void onReceive(Context c,Intent i){if(active)panel.refresh();}};
     @Override public void onCreate(Bundle state){
         super.onCreate(state);pref=Prefs.of(this);book=Book.get(this);panel=new DeskPanel(this);
-        if(state!=null){tab=state.getInt("tab",TERM);offset=state.getInt("offset");month=state.getBoolean("month");}
+        if(state!=null){tab=state.getInt("tab",TERM);offset=state.getInt("offset");month=state.getBoolean("month");ledger.kind=state.getInt("filter",-1);ledger.category=state.getInt("category",-1);}
         LinearLayout root=col();root.setBackgroundColor(BG);root.setFocusableInTouchMode(true);root.requestFocus();
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,i)->{
             android.graphics.Insets b=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
@@ -42,22 +43,25 @@ public final class Home extends Activity {
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);progress.setVisibility(View.INVISIBLE);
         root.addView(progress,new LinearLayout.LayoutParams(-1,dp(3)));
         head=col();root.addView(head);
-        sc=new ScrollView(this);sc.setFillViewport(true);
+        sc=new ScrollView(this);sc.setFillViewport(false);
         body=col();pad(body,18,8,18,22);sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         dock=col();root.addView(dock);
-        nav=line();nav.setBackgroundColor(WHITE);pad(nav,5,4,5,4);root.addView(nav);
-        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-            int height=b-t-v.getPaddingTop()-v.getPaddingBottom();
-            boolean compact=tab==TERM&&height<dp(440)&&panel.editor!=null&&panel.editor.hasFocus();
+        nav=line();nav.setBackgroundColor(0xff111a25);pad(nav,4,1,4,2);root.addView(nav);
+        // Changing child visibility inside onLayout can leave empty bars until
+        // the next input event. Do the compact layout in the following UI turn.
+        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->root.post(()->{
+            if(isDestroyed())return;
+            int height=root.getHeight()-root.getPaddingTop()-root.getPaddingBottom();
+            boolean compact=tab==TERM&&height<dp(485)&&panel.editor!=null&&panel.editor.hasFocus();
             nav.setVisibility(compact?View.GONE:View.VISIBLE);
             head.setVisibility(compact?View.GONE:View.VISIBLE);
-        });
+        }));
         setContentView(root);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(updated,new IntentFilter(Prefs.UPDATE),Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(updated,new IntentFilter(Prefs.UPDATE));
         callback(getIntent());
     }
-    @Override public void onSaveInstanceState(Bundle s){super.onSaveInstanceState(s);s.putInt("tab",tab);s.putInt("offset",offset);s.putBoolean("month",month);}
+    @Override public void onSaveInstanceState(Bundle s){super.onSaveInstanceState(s);s.putInt("tab",tab);s.putInt("offset",offset);s.putBoolean("month",month);s.putInt("filter",ledger.kind);s.putInt("category",ledger.category);}
     @Override protected void onDestroy(){if(panel.login!=null)panel.login.cancel();unregisterReceiver(updated);super.onDestroy();}
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);callback(i);}
     @Override public void onResume(){super.onResume();active=true;panel.refresh();if(panel.login!=null)panel.login.resume();Timer.arm(this);}
@@ -89,6 +93,7 @@ public final class Home extends Activity {
         intent.setData(null);setIntent(new Intent(this,Home.class));tab=2;
         task(()->{Outlook.finish(this,u);Timer.arm(this);return "本人邮箱已核对。点「发送测试并启用」完成设置。";});
     }
+    boolean compact(){return getResources().getConfiguration().screenHeightDp<=700;}
     int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     void pad(View v,int l,int t,int r,int b){v.setPadding(dp(l),dp(t),dp(r),dp(b));}
     LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
@@ -101,17 +106,27 @@ public final class Home extends Activity {
         v.setTypeface(Typeface.MONOSPACE,bold?Typeface.BOLD:Typeface.NORMAL);
         v.setIncludeFontPadding(false);pad(v,0,3,0,3);return v;
     }
+    TextView label(String s,float size,int color,boolean bold){
+        TextView v=text(s,size,color,bold);
+        v.setTypeface(Typeface.create(bold?"sans-serif-medium":"sans-serif",Typeface.NORMAL));
+        return v;
+    }
+    void rule(LinearLayout parent){
+        View divider=new View(this);divider.setBackgroundColor(LINE);
+        parent.addView(divider,new LinearLayout.LayoutParams(-1,Math.max(1,dp(1)/2)));
+    }
     TextView button(String s,int color,int back,Runnable r){
-        TextView v=text(s,14,color,true);v.setGravity(Gravity.CENTER);v.setMinHeight(dp(46));v.setBackground(bg(back,7));pad(v,11,10,11,10);
+        TextView v=text(s,14,color,true);v.setGravity(Gravity.CENTER);v.setMinHeight(dp(46));Ui.touch(v,bg(back,11));pad(v,11,10,11,10);
         v.setFocusable(true);v.setOnClickListener(w->{if(!busy)r.run();else toast("正在处理，请稍候");});return v;
     }
     TextView primary(String s,Runnable action){return button(s,BLACK,SEA,action);}
     TextView light(String s,Runnable action){return button(s,SEA,PALE,action);}
     void smallLine(LinearLayout l,String s){l.addView(text(s,13,0xffc8e9d9,false));}
-    void small(LinearLayout l,String s){l.addView(text(s,13,SUB,false));}
-    void section(LinearLayout l,String s){l.addView(text("# "+s,16,SEA,true));}
+    void small(LinearLayout l,String s){l.addView(label(s,13,SUB,false));}
+    void section(LinearLayout l,String s){LinearLayout line=line();l.addView(line);
+        line.addView(text("# ",15,SEA,true));line.addView(label(s,16,INK,true));gap(l,4);}
     LinearLayout card(int color){
-        LinearLayout view=col();view.setBackground(bg(color,8));pad(view,14,13,14,14);
+        LinearLayout view=col();view.setBackground(bg(color,15));pad(view,15,13,15,14);
         gap(body,12);body.addView(view);return view;
     }
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
@@ -133,103 +148,48 @@ public final class Home extends Activity {
         if(tab!=n)getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(nav.getWindowToken(),0);
         tab=n;render(false);
     }
+    void navigation(){
+        String[] labels={"概览","流水","自动化","助手","终端"};
+        String[] icons={"pie","ledger","sliders","bot","terminal"};
+        for(int n:new int[]{TERM,0,1,2,3}){
+            boolean selected=n==tab;
+            LinearLayout link=col();link.setGravity(Gravity.CENTER);pad(link,0,7,0,4);
+            int tint=selected?SEA:SUB;
+            link.addView(Ui.glyph(this,icons[n],tint,22),new LinearLayout.LayoutParams(dp(22),dp(22)));
+            gap(link,2);TextView name=label(labels[n],11,tint,selected);name.setGravity(Gravity.CENTER);pad(name,0,1,0,0);link.addView(name);
+            link.setMinimumHeight(dp(55));link.setSelected(selected);
+            Ui.touch(link,bg(0,10));Ui.tap(this,link,labels[n],()->{
+                if(n==tab){sc.smoothScrollTo(0,0);return;}
+                go(n);
+            });
+            flex(nav,link);
+        }
+    }
+    void heading(){
+        LinearLayout row=line();pad(row,17,2,14,4);head.addView(row);row.setMinimumHeight(dp(51));
+        row.addView(text("~/",17,SEA,true));gap(row,6);
+        String[] names={"概览","流水","自动化","助手"};
+        TextView title=label(names[tab],19,INK,true);flex(row,title);
+        if(tab<2){
+            if(tab==1)row.addView(Ui.action(this,"search",SUB,20,"查找流水",ledger::search));
+            TextView add=button("+ 手记",SEA,PALE,()->edit(null));
+            add.setMinHeight(dp(38));add.setTextSize(13);pad(add,12,5,12,5);row.addView(add);
+        }else row.addView(text("UTC+8",12,SUB,false));
+        rule(head);
+    }
     void render(boolean keep){
         panel.remember();int y=keep?sc.getScrollY():0;
         head.removeAllViews();dock.removeAllViews();body.removeAllViews();nav.removeAllViews();
         head.setVisibility(View.VISIBLE);nav.setVisibility(View.VISIBLE);
-        pad(body,14,8,14,16);
-        String[] tabs={"概览","流水","自动化","助手","终端"};
-        for(int n:new int[]{TERM,0,1,2,3}){
-            TextView link=button(tabs[n],n==tab?SEA:SUB,n==tab?PALE:WHITE,()->go(n));
-            link.setTextSize(14);pad(link,1,8,1,8);link.setMinHeight(dp(44));flex(nav,link);
-        }
+        pad(body,16,2,16,20);
+        navigation();
         if(tab==TERM){panel.terminal.show();return;}
-        LinearLayout top=line();body.addView(top);
-        flex(top,text("~/"+tabs[tab],21,INK,true));
-        if(tab<2)top.addView(button("+ 手记",SEA,BG,()->edit(null)));
-        else top.addView(text("UTC+8",13,SUB,false));
+        heading();
         if(tab==2)settings();
         else if(tab==3)panel.show();
-        else{
-            long now=System.currentTimeMillis();Period period=Period.current(month,now).plus(offset);
-            List<Row> list=book.rows(period);Summary s=book.summary(period,list);
-            LinearLayout sw=line();gap(body,8);body.addView(sw);
-            for(int i=0;i<2;i++){
-                boolean m=i==1;
-                if(i>0)gap(sw,8);
-                flex(sw,button(m?"按月":"按周",m==month?BLACK:SUB,m==month?SEA:WHITE,()->{month=m;offset=0;render(false);}));
-            }
-            LinearLayout range=line();gap(body,4);body.addView(range);
-            range.addView(button("‹",SEA,BG,()->{if(offset> -520)offset--;visible=40;render(false);}));
-            TextView dates=button(period.label(),INK,BG,()->{offset=0;render(false);});dates.setTextSize(13);pad(dates,0,6,0,6);flex(range,dates);
-            range.addView(button("›",offset<0?SEA:0xff587282,BG,()->{if(offset<0)offset++;visible=40;render(false);}));
-            if(tab==0)overview(period,s,list);
-            else{
-                LinearLayout tools=line();gap(body,7);body.addView(tools);flex(tools,text(list.size()+" 笔记录",16,INK,true));
-                tools.addView(light("导入微信账单",this::choose));
-                LinearLayout entries=card(WHITE);
-                if(list.size()==0)small(entries,"本期没有记录。可导入微信个人对账表，或用右上角的手记补录。");
-                else{
-                    small(entries,"点击记录可更正或删除。时间为北京时间。");
-                    for(int i=0;i<Math.min(visible,list.size());i++)row(entries,list.get(i));
-                    if(list.size()>visible)entries.addView(light("再看 40 笔",()->{visible+=40;render(true);}));
-                }
-            }
-        }
-        sc.post(()->sc.scrollTo(0,y));
-    }
-    void row(LinearLayout l,Row r){
-        LinearLayout item=line();pad(item,0,9,0,9);l.addView(item);
-        LinearLayout desc=col();flex(item,desc);
-        desc.addView(text(Types.ACTION[r.kind]+"  "+Types.ALL[r.cat].code+"  "+Types.ALL[r.cat].zh,14,INK,true));
-        if(!r.memo.isEmpty())small(desc,"# "+r.memo);
-        small(desc,date(r.at,"MM/dd HH:mm")+" · "+r.source());
-        item.addView(text((r.kind==OUT?"−":r.kind==IN||r.kind==REFUND?"+":"")+"¥"+fmt(r.amt),16,r.kind==OUT?INK:SEA,true));
-        item.setOnClickListener(v->edit(r));
-    }
-    void overview(Period p,Summary s,List<Row> list){
-        LinearLayout hero=card(DARK);
-        LinearLayout heading=line();hero.addView(heading);
-        flex(heading,text("net  "+(offset==0?"本":"所选")+(month?"月":"周")+"净支出  /  元",14,0xffc8e9d9,false));
-        heading.addView(text(s.size()==0?"no data":s.auto>0?"含预记":s.size()+" 笔",13,GOLD,true));
-        TextView amount=text(s.size()==0?"—":fmt(s.net()),35,SEA,true);amount.setMaxLines(1);amount.setAutoSizeTextTypeUniformWithConfiguration(17,35,1,2);
-        hero.addView(amount,new LinearLayout.LayoutParams(-1,dp(61)));
-        LinearLayout sums=line();hero.addView(sums);
-        for(int i=0;i<3;i++){
-            LinearLayout l=col();flex(sums,l);l.addView(text(Types.ACTION[i]+" "+KINDS[i],12,0xffbcdece,false));
-            l.addView(text(s.size()==0?"—":fmt(s.sum[i]),14,INK,true));
-        }
-        gap(hero,10);hero.addView(text(s.size()==0?"没有记录时不推断消费为零":s.note(),12,0xffc8e9d9,false));
-        if(s.unclear>0)hero.addView(text("另有 "+s.unclear+" 条提醒信息不全，请核对账单",12,GOLD,false));
-        boolean capture=pref.getBoolean("capture",false)&&Payments.allowed(this);
-        if(!capture||!Timer.enabled(this)){
-            LinearLayout setup=card(WHITE);section(setup,"开启自动记录和寄送");
-            small(setup,(capture?"通知预记已开启":"微信通知预记待开启")+"  ·  "+(Timer.enabled(this)?"自动邮件已启用":"Outlook 待设置"));
-            gap(setup,8);setup.addView(primary("设置自动化",()->{tab=2;render(false);}));
-        }
-        LinearLayout tools=line();gap(body,12);body.addView(tools);flex(tools,light("导入微信账单",this::choose));gap(tools,8);
-        flex(tools,light("预览"+p.title(),()->preview(p,s)));
-        if(s.size()==0){
-            LinearLayout empty=card(WHITE);section(empty,"从微信账单开始");
-            small(empty,"微信 → 我 → 服务 → 钱包 → 账单。在账单页找到「下载账单」，选择「用于个人对账」和全部交易，保存并导入原始 XLSX。");
-            small(empty,"也可以从文件管理器分享 XLSX 给小记。微信通知没有金额时会漏记，建议每月核对一次。");
-            return;
-        }
-        if(s.sum[OUT]>0){
-            LinearLayout chart=card(WHITE);section(chart,"支出去向");small(chart,"按退款前的支出计算占比");
-            for(int i:s.ranking()){
-                gap(chart,9);LinearLayout l=line();chart.addView(l);
-                flex(l,text(CATS[i]+"   "+Math.round(100.0*s.cats[i]/s.sum[OUT])+"%",14,INK,false));
-                l.addView(text("¥"+fmt(s.cats[i]),14,INK,true));
-                FrameLayout b=new FrameLayout(this);b.setBackground(bg(PALE,4));chart.addView(b,new LinearLayout.LayoutParams(-1,dp(7)));
-                View bar=new View(this);bar.setBackground(bg(SEA,4));b.addView(bar,new FrameLayout.LayoutParams(1,-1));
-                b.post(()->bar.getLayoutParams().width=Math.max(dp(3),(int)(b.getWidth()*1.0*s.cats[i]/s.sum[OUT])));
-                b.post(bar::requestLayout);
-            }
-        }
-        LinearLayout recent=card(WHITE);section(recent,"最近记录");
-        for(int i=0;i<Math.min(4,list.size());i++)row(recent,list.get(i));
-        recent.addView(light("查看全部流水",()->{tab=1;render(false);}));
+        else ledger.show();
+        final int screen=tab;
+        sc.post(()->{if(tab==screen)sc.scrollTo(0,y);});
     }
     void preview(Period p,Summary summary){
         String data=summary.detail(p,System.currentTimeMillis());
@@ -348,7 +308,7 @@ public final class Home extends Activity {
                 int cat=Types.ids(kind)[category.getSelectedItemPosition()];
                 Row out=new Row(row==null?"m"+UUID.randomUUID():row.id,at,amount,kind,cat,row==null?"m":row.src,memo.getText().toString().trim(),true);
                 book.put(out);a.dismiss();
-                if(row==null){month=true;offset=(int)java.time.temporal.ChronoUnit.MONTHS.between(YearMonth.now(Z),YearMonth.from(local(at)));}
+                if(row==null){ledger.reset();month=true;offset=(int)java.time.temporal.ChronoUnit.MONTHS.between(YearMonth.now(Z),YearMonth.from(local(at)));}
                 render(false);toast("已保存");
             }catch(Exception e){input.setError("请输入正确的正数金额，精确到分");}
         });
@@ -356,9 +316,9 @@ public final class Home extends Activity {
     void settings(){
         boolean allowed=Payments.allowed(this),cap=pref.getBoolean("capture",false);
         LinearLayout a=card(WHITE);
-        section(a,"01    微信通知预记");
+        section(a,"微信通知预记");
         String state=!cap?"未开启":!allowed?"等待系统授权":Payments.running?"监听已连接":"等待系统连接";
-        a.addView(text(state,14,cap&&allowed&&Payments.running?SEA:RED,true));
+        a.addView(text(state,14,cap&&allowed&&Payments.running?SEA:cap?GOLD:SUB,true));
         small(a,"系统的通知使用权涵盖其他应用。小记按应用包名过滤，只处理微信中带支付标识的通知，不保存通知原文。");
         long t=pref.getLong("lastSignal",0);
         if(t>0)small(a,"最近提醒  "+date(t,"MM/dd HH:mm")+(pref.getBoolean("lastOk",false)?" · 已识别":" · 金额或方向不清"));
@@ -374,7 +334,7 @@ public final class Home extends Activity {
             })));
             if(allowed)a.addView(button("管理系统通知使用权",SUB,WHITE,this::access));
         }
-        LinearLayout mail=card(WHITE);section(mail,"02    Outlook 自寄");
+        LinearLayout mail=card(WHITE);section(mail,"Outlook 自寄");
         boolean bound=pref.contains("refresh"),bad=pref.getBoolean("authInvalid",false);
         if(bound)mail.addView(text(pref.getString("account",""),15,SEA,true));
         small(mail,"仅发到原 Outlook 本人邮箱。微软登录授权包含核对本人、代发邮件和离线续期，不读取收件箱。");
@@ -398,7 +358,7 @@ public final class Home extends Activity {
         if(bound)mail.addView(button("断开邮箱并停止寄送",RED,WHITE,()->confirm("断开邮箱？","清除本机授权并取消自动寄送，账目将保留。也可在微软账户端撤销许可。","断开",()->task(()->{
             synchronized(Outlook.class){Prefs.unbind(this);}return "已清除本机授权。";
         }))));
-        LinearLayout schedule=card(WHITE);section(schedule,"03    报告安排");
+        LinearLayout schedule=card(WHITE);section(schedule,"报告安排");
         boolean enabled=Timer.enabled(this);
         schedule.addView(text(enabled?"已启用":bad?"需要重新授权":"未启用",14,enabled?SEA:SUB,true));
         small(schedule,"周日 22:00  ·  过去七天的周报\n每月 1 日 08:00  ·  上个自然月的月报");

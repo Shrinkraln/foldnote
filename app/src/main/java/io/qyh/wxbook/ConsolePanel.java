@@ -15,9 +15,15 @@ final class ConsolePanel {
     final Home a;
     final ConsoleSession log=new ConsoleSession();
     TextView wx,actionsHint;
+    Today today;
+    Ui.Glyph home;
+    View dot;
+    void refreshToday(){if(today!=null&&today.card.getParent()==a.body)today.reload();}
     LinearLayout keys;
     HorizontalScrollView strip;
     int epoch;
+    boolean amountPad;
+    static final int TEXT_INPUT=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
     static final java.util.regex.Pattern HEADER=java.util.regex.Pattern.compile("^(DATE|TIME|DIR|CODE|SUBJECT|usage:|hint:|commands|local|options|period|examples)");
     ConsolePanel(DeskPanel owner){panel=owner;a=owner.a;}
     void updateStatus(){
@@ -27,33 +33,42 @@ final class ConsolePanel {
         String state=panel.p.getString(BotService.STATE,"");
         boolean retry=live&&state.startsWith("连接中断");
         boolean offline=live&&state.equals("等待网络恢复");
-        wx.setText(offline?"微信 离线 ›":live?(retry?"微信 重试 ›":"微信 运行中 ›"):linked?"微信 已暂停 ›":
-            panel.p.contains(BotService.ACCOUNT)?"微信 待配对 ›":"微信 未连接 ›");
-        wx.setTextColor(live&&!retry&&!offline?SEA:linked?GOLD:SUB);
-    }
-    void rule(LinearLayout box){
-        View line=new View(a);line.setBackgroundColor(LINE);box.addView(line,new LinearLayout.LayoutParams(-1,a.dp(1)));
+        wx.setText(offline?"微信离线":live?(retry?"微信重试":"微信在线"):linked?"微信已暂停":
+            panel.p.contains(BotService.ACCOUNT)?"微信待配对":"微信未连接");
+        int tint=live&&!retry&&!offline?SEA:linked?GOLD:SUB;
+        dot.setBackground(a.bg(tint,6));wx.setTextColor(tint);
     }
     void show(){
-        LinearLayout title=a.line();a.pad(title,15,4,10,5);a.head.addView(title);
-        TextView glyph=a.text(">_",17,SEA,true);glyph.setBackground(a.bg(PALE,6));a.pad(glyph,5,3,5,4);
-        title.addView(glyph);a.gap(title,9);
-        title.addView(a.text("shouzhi",18,INK,true));a.gap(title,6);
-        a.flex(title,a.text("v"+Terminal.VERSION,12,SUB,false));
-        wx=a.button("",SUB,BG,()->a.go(3));wx.setMinHeight(a.dp(40));wx.setTextSize(12);
-        a.pad(wx,5,6,3,6);title.addView(wx);updateStatus();rule(a.head);
-
-        a.pad(a.body,15,10,15,14);
+        LinearLayout title=a.line();a.pad(title,16,3,14,5);a.head.addView(title);title.setMinimumHeight(a.dp(51));
+        home=Ui.glyph(a,"prompt",BLACK,21);
+        Ui.touch(home,a.bg(SEA,9));
+        Ui.tap(a,home,"终端首页",()->{
+            if(!log.welcome){log.welcome=true;redraw();}
+            else if(!log.screen.isEmpty()){log.welcome=false;redraw();}
+            else a.sc.smoothScrollTo(0,0);
+        });
+        title.addView(home,new LinearLayout.LayoutParams(a.dp(33),a.dp(33)));a.gap(title,10);
+        TextView name=a.text("shouzhi",18,INK,true);title.addView(name);a.gap(title,7);
+        TextView version=a.text("v"+Terminal.VERSION,11,SUB,false);version.setMaxLines(1);
+        version.setEllipsize(TextUtils.TruncateAt.END);a.flex(title,version);
+        LinearLayout state=a.line();a.pad(state,11,7,6,7);state.setMinimumHeight(a.dp(36));
+        Ui.touch(state,a.bg(WHITE,18));state.setOnClickListener(v->{if(!a.busy)a.go(3);});
+        dot=new View(a);state.addView(dot,new LinearLayout.LayoutParams(a.dp(7),a.dp(7)));a.gap(state,6);
+        wx=a.label("",12,SUB,true);a.pad(wx,0,0,0,0);state.addView(wx);
+        a.gap(state,3);state.addView(Ui.glyph(a,"next",SUB,14));title.addView(state);updateStatus();
+        a.pad(a.body,16,a.compact()?5:8,16,a.compact()?8:14);
         actionsHint=a.text("",13,BLUE,false);
         a.pad(actionsHint,14,6,14,6);actionsHint.setVisibility(View.GONE);
-        a.dock.addView(actionsHint);
-        rule(a.dock);
-        LinearLayout cmd=a.line();a.pad(cmd,14,6,10,6);a.dock.addView(cmd);
-        cmd.addView(a.text("~",18,BLUE,true));cmd.addView(a.text("$ ",18,SEA,true));
+        actionsHint.setMaxLines(3);actionsHint.setEllipsize(TextUtils.TruncateAt.END);
+        a.dock.addView(actionsHint);a.rule(a.dock);
+        LinearLayout field=a.line();a.pad(field,12,9,12,5);a.dock.addView(field);
+        LinearLayout cmd=a.line();a.pad(cmd,12,3,4,3);a.flex(field,cmd);
+        cmd.setBackground(Ui.border(a,WHITE,LINE,14));
+        cmd.addView(a.text("~",17,BLUE,true));cmd.addView(a.text("$ ",17,SEA,true));
         EditText e=panel.editor=new EditText(a);
         e.setBackground(null);e.setTextColor(INK);e.setHintTextColor(SUB);e.setSingleLine(true);
-        e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        e.setTypeface(Typeface.MONOSPACE);e.setTextSize(16);e.setMinHeight(a.dp(45));
+        amountPad=false;e.setInputType(TEXT_INPUT);
+        e.setTypeface(Typeface.MONOSPACE);e.setTextSize(16);e.setMinHeight(a.dp(43));
         e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1000)});
         e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         e.setSaveEnabled(false);
@@ -75,24 +90,43 @@ final class ConsolePanel {
             if(ev.isCtrlPressed()&&key==KeyEvent.KEYCODE_U){fill("",false);return true;}
             return false;
         });
+        e.setOnFocusChangeListener((v,selected)->cmd.setBackground(Ui.border(a,WHITE,selected?0xff38977c:LINE,14)));
         e.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int count){hint("");}
-            public void afterTextChanged(Editable text){}
+            public void afterTextChanged(Editable text){if(amountPad&&text.length()==0)keyboardType(false);}
         });
-        TextView run=a.button("↵",BLACK,SEA,this::submit);
-        run.setContentDescription("执行命令");run.setTypeface(Typeface.DEFAULT_BOLD);run.setTextSize(22);
-        run.setMinHeight(a.dp(42));a.pad(run,10,1,10,1);run.setMinWidth(a.dp(52));cmd.addView(run);
-        strip=new HorizontalScrollView(a);strip.setHorizontalScrollBarEnabled(false);
-        keys=a.line();a.pad(keys,10,0,6,7);strip.addView(keys);a.dock.addView(strip);
+        Ui.Glyph run=Ui.glyph(a,"send",BLACK,22);
+        Ui.touch(run,a.bg(SEA,11));Ui.tap(a,run,"执行命令",this::submit);
+        cmd.addView(run,new LinearLayout.LayoutParams(a.dp(47),a.dp(40)));
+        strip=new HorizontalScrollView(a);strip.setHorizontalScrollBarEnabled(false);strip.setHorizontalFadingEdgeEnabled(true);strip.setFadingEdgeLength(a.dp(10));
+        keys=a.line();a.pad(keys,12,2,7,8);strip.addView(keys);a.dock.addView(strip);
         redraw();
     }
     void hint(String msg){
         actionsHint.setText(msg);actionsHint.setVisibility(msg.isEmpty()?View.GONE:View.VISIBLE);
     }
+    // Keep the text key listener so the prefix, input-method composing spans,
+    // physical keys and notes are preserved when switching the soft keyboard.
+    void keyboardType(boolean numbers){
+        EditText e=panel.editor;
+        if(e==null||amountPad==numbers)return;
+        amountPad=numbers;
+        e.setRawInputType(numbers?InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL:TEXT_INPUT);
+        if(e.hasFocus())a.getSystemService(InputMethodManager.class).restartInput(e);
+        shortcuts();
+    }
+    void note(){
+        String raw=panel.editor.getText().toString();
+        fill(raw.trim()+" ",true,false);
+    }
     void fill(String text,boolean keyboard){
+        boolean numeric=keyboard&&text.matches("(?i)(o|i|r|m|out|in|ref|mv) [a-z]+ +");
+        fill(text,keyboard,numeric);
+    }
+    private void fill(String text,boolean keyboard,boolean numbers){
         EditText e=panel.editor;if(e==null)return;
-        e.setText(text);e.setSelection(e.length());
+        e.setText(text);e.setSelection(e.length());keyboardType(numbers);
         if(keyboard){
             e.requestFocus();
             a.getSystemService(InputMethodManager.class).showSoftInput(e,InputMethodManager.SHOW_IMPLICIT);
@@ -113,8 +147,11 @@ final class ConsolePanel {
         }else hint(matches.isEmpty()?"# 没有匹配项，输入 help 查看命令":TextUtils.join("  ",matches));
     }
     void key(String text,int color,Runnable r){
-        TextView v=a.button(text,color,WHITE,r);
-        v.setMinWidth(a.dp(42));v.setMinHeight(a.dp(41));v.setTextSize(14);
+        boolean confirm=text.startsWith("y ");
+        TextView v=a.button(text,confirm?BLACK:color,confirm?SEA:WHITE,r);
+        if(text.equals("↑"))v.setContentDescription("上一条命令");
+        if(text.equals("↓"))v.setContentDescription("下一条命令");
+        v.setMinWidth(a.dp(43));v.setMinHeight(a.dp(39));v.setTextSize(13);
         a.pad(v,10,5,10,5);keys.addView(v);a.gap(keys,5);
     }
     void option(String flag){
@@ -123,15 +160,16 @@ final class ConsolePanel {
     }
     void shortcuts(){
         keys.removeAllViews();
-        if(log.confirming()){
+        if(!log.welcome&&log.confirming()){
             key("y 确认",SEA,()->request("y",false));
             key("n 取消",GOLD,()->request("n",false));
         }
+        if(amountPad)key("ABC 备注",SEA,this::note);
         key("Tab",BLUE,this::complete);
         key("↑",INK,()->recall(-1));key("↓",INK,()->recall(1));
         key("分类",GOLD,panel::chooseKind);
-        key("ls",SEA,()->request("ls",false));key("sum",SEA,()->request("sum w",false));
         key(".v",BLUE,()->option(".v"));key(".y",BLUE,()->option(".y"));
+        key("ls",SEA,()->request("ls",false));key("sum",SEA,()->request("sum w",false));
         key("power",BLUE,()->request("power",false));key("cat",INK,()->request("cat",false));key("help",INK,()->request("help",false));
         key("clear",SUB,()->request("clear",false));
         strip.scrollTo(0,0);
@@ -142,6 +180,7 @@ final class ConsolePanel {
         String input=raw.trim();if(input.isEmpty())return;
         hint("");
         if(clearInput)panel.editor.setText("");
+        else if(amountPad)keyboardType(false);
         if(log.local(input)){redraw();return;}
         a.busy=true;a.progress.setVisibility(View.VISIBLE);
         Home.work.execute(()->{
@@ -159,30 +198,53 @@ final class ConsolePanel {
             });
         });
     }
-    void demo(String cmd,String label,boolean run){
-        LinearLayout row=a.line();row.setMinimumHeight(a.dp(43));
-        TextView code=a.text(cmd,14,INK,true);
-        row.addView(a.text("$ ",14,SEA,true));a.flex(row,code);row.addView(a.text(label,13,SUB,false));
-        row.setFocusable(true);row.setOnClickListener(v->{if(run)request(cmd,false);else fill(cmd,true);});
-        a.body.addView(row);
+    void section(String title,String action,Runnable run){
+        LinearLayout row=a.line();a.body.addView(row);
+        row.addView(a.text("# ",15,SEA,true));a.flex(row,a.label(title,16,INK,true));
+        TextView v=a.button(action,SUB,BG,run);
+        v.setMinHeight(a.dp(a.compact()?40:44));v.setTextSize(12);a.pad(v,8,3,1,3);row.addView(v);
+    }
+    void demo(LinearLayout parent,String cmd,String label){
+        if(parent.getChildCount()>0)a.rule(parent);
+        LinearLayout row=a.line();row.setMinimumHeight(a.dp(a.compact()?42:47));
+        row.addView(a.text("$ ",14,SEA,true));a.flex(row,a.text(cmd,14,INK,true));
+        row.addView(a.label(label,13,SUB,false));a.gap(row,8);row.addView(Ui.glyph(a,"next",SUB,15));
+        Ui.touch(row,a.bg(0,9));Ui.tap(a,row,label+"，执行 "+cmd,()->request(cmd,false));
+        parent.addView(row);
+    }
+    void prefix(String cat){
+        String raw=panel.editor.getText().toString().trim();
+        String command="o "+cat+" ";
+        if(raw.isEmpty()||raw.matches("(?i)(o|out)( +[a-z]+)?"))fill(command,true);
+        else if(raw.matches("[0-9]+([.。．][0-9]{1,2})?( +.*)?"))fill(command+raw,true);
+        else hint("# 已保留输入，先提交或清空再选分类");
     }
     void welcome(){
-        a.gap(a.body,2);
-        a.body.addView(a.text("# 收支小记  /  本机终端",15,SEA,true));
-        a.gap(a.body,5);
-        a.body.addView(a.text("方向  分类  金额  [备注]  [选项]",14,INK,false));
-        a.body.addView(a.text("o 支出   i 收入   r 退款   m 划转",13,SUB,false));
-        a.gap(a.body,14);rule(a.body);a.gap(a.body,2);
-        a.body.addView(a.text("# 录入示例 · 点击填入",13,BLUE,true));
-        demo("o f 9.49 华莱士","餐饮支出",false);
-        demo("i pay 3000","工资收入",false);
-        a.body.addView(a.text("y 确认   n 取消   .y 直接记入",13,GOLD,false));
-        a.gap(a.body,8);rule(a.body);a.gap(a.body,4);
-        a.body.addView(a.text("# 常用查询 · 点击运行",13,BLUE,true));
-        demo("ls d .v","今日流水和备注",true);
-        demo("sum m .c f","本月餐饮",true);
-        demo("cat","全部分类",true);
-        demo("help","命令手册",true);
+        today=new Today(a);
+        a.gap(a.body,a.compact()?2:5);
+        section("快速记账","全部分类  ›",panel::chooseKind);
+        LinearLayout grid=a.line();a.body.addView(grid);
+        for(int cat:new int[]{0,10,3,2}){
+            if(grid.getChildCount()>0)a.gap(grid,8);
+            Types.Cat type=Types.ALL[cat];
+            LinearLayout btn=a.col();btn.setGravity(Gravity.CENTER);
+            a.pad(btn,1,a.compact()?8:10,1,a.compact()?6:8);a.flex(grid,btn);
+            int tint=Ui.tint(cat);
+            btn.addView(Ui.glyph(a,Ui.icon(cat),tint,24),new LinearLayout.LayoutParams(a.dp(24),a.dp(24)));
+            a.gap(btn,3);TextView name=a.label(type.zh,14,INK,true);name.setGravity(Gravity.CENTER);a.pad(name,0,1,0,0);btn.addView(name);
+            TextView code=a.text("o "+type.alias,12,SUB,false);code.setGravity(Gravity.CENTER);a.pad(code,0,1,0,0);btn.addView(code);
+            Ui.touch(btn,a.bg(WHITE,14));Ui.tap(a,btn,type.zh+"，填入 o "+type.alias,()->prefix(type.alias));
+        }
+        a.gap(a.body,a.compact()?2:5);
+        section("常用命令","$ help  ›",()->request("help",false));
+        LinearLayout group=a.col();a.pad(group,14,0,10,0);group.setBackground(a.bg(WHITE,14));a.body.addView(group);
+        demo(group,"ls d .v","今日流水");
+        demo(group,"sum m","本月汇总");
+        demo(group,"pending","待确认草稿");
+        if(!log.screen.isEmpty()){
+            a.gap(a.body,8);
+            a.body.addView(a.light("返回上次会话",()->{log.welcome=false;redraw();}));
+        }
     }
     static void color(SpannableStringBuilder buf,String text,int color,boolean bold){
         int start=buf.length();if(text.isEmpty())return;
@@ -202,30 +264,47 @@ final class ConsolePanel {
         else if(line.startsWith("$ ")){color(buf,"$ ",SEA,true);buf.append(line.substring(2));}
         else buf.append(line);
     }
+    TextView turn(ConsoleSession.Turn turn,boolean latest){
+        SpannableStringBuilder buf=new SpannableStringBuilder();
+        color(buf,"wx@book",SEA,true);color(buf,":~",BLUE,true);color(buf,"$ ",SEA,true);
+        color(buf,turn.cmd,INK,true);
+        int commandEnd=buf.length();
+        buf.setSpan(new RelativeSizeSpan(1.05f),0,commandEnd,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        for(String part:turn.out.split("\n",-1)){
+            buf.append('\n');
+            int start=buf.length();
+            format(buf,part);
+            if(part.length()>32&&part.matches("[ -~]+"))buf.setSpan(new RelativeSizeSpan(.88f),start,buf.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        TextView view=a.text("",14,INK,false);
+        view.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);view.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
+        view.setTextIsSelectable(true);view.setLineSpacing(a.dp(5),1);view.setText(buf);view.setSaveEnabled(false);
+        if(latest&&turn.out.startsWith("pending: ")){
+            view.setBackground(Ui.border(a,0xff20242a,0xff574835,12));a.pad(view,11,12,11,12);
+        }else a.pad(view,0,6,0,8);
+        return view;
+    }
     void redraw(){
-        a.body.removeAllViews();shortcuts();
-        panel.editor.setHint(log.confirming()?"y / n":"输入命令");
+        a.body.removeAllViews();today=null;shortcuts();
+        home.name=log.welcome?"prompt":"back";
+        home.setContentDescription(log.welcome?(log.screen.isEmpty()?"终端首页":"返回上次会话"):"返回终端首页");
+        home.invalidate();
+        boolean confirm=!log.welcome&&log.confirming();
+        panel.editor.setHint(confirm?"y / n":log.welcome?"输入命令…":"输入命令");
         final int stamp=++epoch;
         if(log.welcome){welcome();a.sc.scrollTo(0,0);return;}
-        if(log.screen.isEmpty()){a.sc.scrollTo(0,0);return;}
-        SpannableStringBuilder buf=new SpannableStringBuilder();int line=0;
-        for(ConsoleSession.Turn turn:log.screen){
-            if(buf.length()>0)buf.append("\n\n");
-            line=buf.length();
-            color(buf,"wx@book",SEA,true);color(buf,":~",BLUE,true);color(buf,"$ ",SEA,true);
-            color(buf,turn.cmd,INK,true);
-            for(String part:turn.out.split("\n",-1)){buf.append('\n');format(buf,part);}
+        if(log.screen.isEmpty()){
+            TextView back=a.button("←  返回终端首页",SUB,BG,()->{log.welcome=true;redraw();});
+            a.body.addView(back);a.sc.scrollTo(0,0);return;
         }
-        TextView v=a.text("",14,INK,false);
-        v.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);v.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
-        v.setTextIsSelectable(true);v.setLineSpacing(a.dp(4),1);v.setText(buf);v.setSaveEnabled(false);
-        int offset=line;
-        v.addOnLayoutChangeListener((child,l,t,r,b,ol,ot,or,ob)->{
-            if(stamp!=epoch||a.tab!=TERM||v.getLayout()==null)return;
-            Layout layout=v.getLayout();
-            int y=layout.getLineTop(layout.getLineForOffset(offset));
-            a.sc.post(()->{if(stamp==epoch&&a.tab==TERM)a.sc.scrollTo(0,y);});
-        });
-        a.body.addView(v);
+        for(ConsoleSession.Turn item:log.screen){
+            boolean last=item==log.screen.getLast();
+            TextView v=turn(item,last);a.body.addView(v);
+            if(!last){a.gap(a.body,4);a.rule(a.body);a.gap(a.body,7);}
+            else v.addOnLayoutChangeListener((child,l,t,r,b,ol,ot,or,ob)->{
+                if(stamp!=epoch||a.tab!=TERM)return;
+                a.sc.post(()->{if(stamp==epoch&&a.tab==TERM)a.sc.scrollTo(0,Math.max(0,v.getTop()-a.dp(9)));});
+            });
+        }
     }
 }

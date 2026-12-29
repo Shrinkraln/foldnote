@@ -5,7 +5,7 @@ import static io.qyh.wxbook.Ledger.*;
 
 /** Plain text shared with WeChat. The prompt is a display convention, never a shell. */
 final class Terminal {
-    static final String VERSION="1.6", PROMPT="wx@book:~$ ";
+    static final String VERSION="1.7", PROMPT="wx@book:~$ ";
     static final String EMPTY="warn: 没有待确认的草稿，可能已过期";
     static final String CANCEL="ok: 已取消本对话的草稿";
     static final String CONFIRM="save? [y/n]  10 分钟内确认";

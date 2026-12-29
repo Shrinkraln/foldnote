@@ -25,7 +25,7 @@ final class DeskPanel {
     DeskPanel(Home ui){a=ui;p=a.pref;terminal=new ConsolePanel(this);}
     void forget(){terminal.log.clear(true);draft="";if(editor!=null)editor.setText("");}
     void refresh(){
-        if(a.tab==TERM&&editor!=null){terminal.updateStatus();return;}
+        if(a.tab==TERM&&editor!=null){terminal.updateStatus();terminal.refreshToday();return;}
         a.render(true);
     }
     void remember(){
@@ -34,7 +34,7 @@ final class DeskPanel {
     void show(){
         boolean paired=p.contains(BotService.OWNER),auth=p.contains(BotService.ACCOUNT),running=BotService.running;
         connection(auth,paired,running);
-        LinearLayout energy=a.card(WHITE);a.section(energy,"power  收信模式");
+        LinearLayout energy=a.card(WHITE);a.section(energy,"收信模式");
         Pace.Mode current=Prefs.mode(p);
         a.gap(energy,6);LinearLayout modes=a.line();energy.addView(modes);
         for(Pace.Mode mode:Pace.Mode.values()){
@@ -47,9 +47,8 @@ final class DeskPanel {
         }
         a.gap(energy,6);
         a.small(energy,current.description);
-        if(current!=Pace.Mode.LIVE)a.small(energy,Pace.IDLE);
-        if(current==Pace.Mode.ECO)a.small(energy,Pace.SAVER);
-        a.small(energy,"支付预记和邮件独立运行。");
+        if(current==Pace.Mode.ECO)a.small(energy,"系统省电时改为 300 / 420 秒。");
+        a.small(energy,"支付预记与邮件计划独立运行。");
         QuietHours hours=Prefs.quiet(p);
         a.gap(energy,6);
         String range=hours.enabled()?hours.label()+(current==Pace.Mode.ECO?"":" · 暂停"):"关闭";
@@ -57,7 +56,7 @@ final class DeskPanel {
         if(running&&paired&&current!=Pace.Mode.LIVE)quick(energy,"power now","加速 2 分钟");
         quick(energy,"power .v","收信统计与等待");
         LinearLayout box=a.card(WHITE);a.section(box,"快捷查询");
-        a.small(box,"点按运行。输入 cat 可查看所有分类码。");
+
         quick(box,"sum m .c f","本月餐饮");
         quick(box,"sum m .c c","本月咖啡");
         quick(box,"ls d .v","今日流水与备注");
@@ -86,7 +85,7 @@ final class DeskPanel {
     }
     void quick(LinearLayout box,String command,String label){
         LinearLayout row=a.line();
-        a.gap(box,5);box.addView(row);row.setBackground(a.bg(BG,10));a.pad(row,10,7,10,7);
+        a.gap(box,5);box.addView(row);Ui.touch(row,a.bg(BG,10));a.pad(row,10,7,10,7);
         TextView cmd=a.text("$ "+command,14,SEA,true);cmd.setTypeface(android.graphics.Typeface.MONOSPACE);
         a.flex(row,cmd);row.addView(a.text(label,13,SUB,false));
         row.setMinimumHeight(a.dp(44));row.setFocusable(true);
@@ -136,8 +135,8 @@ final class DeskPanel {
                 String[] fields=old.split("\\s+",3);
                 if(fields.length==3)command+=fields[2];
             }
-            editor.setText(command);editor.setSelection(command.length());editor.requestFocus();
-            a.getSystemService(InputMethodManager.class).showSoftInput(editor,InputMethodManager.SHOW_IMPLICIT);
+            else if(!old.isEmpty()){a.toast("已保留输入，请先提交或清空");return;}
+            terminal.fill(command,true);
         }).setNegativeButton("重选方向",(d,w)->chooseKind()).show();
     }
     void request(String s,boolean clearInput){
@@ -151,7 +150,7 @@ final class DeskPanel {
         a.flex(top,a.text("微信 ClawBot",17,INK,true));
         top.addView(a.text(!auth?"未连接":!paired?"待配对":running?"运行中":"已暂停",13,paired&&running?SEA:SUB,true));
         if(!auth){
-            a.small(wx,"在微信里直接发文字查账或补记。只回应已配对的私聊。支付通知预记请在「自动化」里单独开启。");
+            a.small(wx,"配对后可以在微信私聊里查账、补记。支付预记在「自动化」中单独开启。");
             a.gap(wx,10);wx.addView(a.primary("连接我的微信",()->a.confirm("授权本人微信 ClawBot",
                 "仅用于自己的微信。请先检查微信「我 → 设置 → 插件」中的 ClawBot，连接可能影响已有绑定。\n\n可截图后从微信扫一扫相册识别。配对后，发给助手的指令和回复会经过微信，查账结果可能出现在微信聊天里。助手无法直接读取完整账单。","获取连接码",()->{
                     login=new WeixinLogin(a);login.start();

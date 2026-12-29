@@ -5,12 +5,12 @@ CONSOLE + POWER PASS: 300 assertions.
 SIMULATED 1h, 35s per empty response, no messages: screen off eco=14, screen off sleep=0, unlocked live=103, unlocked eco/sleep=75 request starts. Not a battery measurement.
 SIMULATED 8h, 35s per empty response, no messages: screen off eco=89, screen off sleep=0, unlocked live=823, unlocked eco/sleep=579 request starts. Not a battery measurement.
 SIMULATED 24h, 35s per empty response, no messages: screen off eco=261, screen off sleep=0, unlocked live=2469, unlocked eco/sleep=1731 request starts. Not a battery measurement.
-INSTRUMENTATION_RESULT: seed=PASS 1.5, schema=3
+INSTRUMENTATION_RESULT: seed=PASS 1.6, schema=3
 INSTRUMENTATION_CODE: -1
 INSTRUMENTATION_RESULT: migration=PASS 4735 cents preserved, legacy sleep mode preserved
 INSTRUMENTATION_RESULT: passed=PASS 164
 INSTRUMENTATION_CODE: -1
-INSTRUMENTATION_RESULT: terminal=PASS 23
+INSTRUMENTATION_RESULT: terminal=PASS 46
 INSTRUMENTATION_CODE: -1
 INSTRUMENTATION_STATUS: offline=waiting-for-reconnect
 INSTRUMENTATION_STATUS_CODE: 1
@@ -39,8 +39,8 @@ INSTRUMENTATION_RESULT: screen=PASS real emulator screen cycle, no requests duri
 INSTRUMENTATION_RESULT: transport=PASS. All HTTP responses from local fixtures. No socket or real account.
 INSTRUMENTATION_RESULT: weixin=PASS QR + validation, 1 pair, 1 CLI entry, 4 replies, no outsider or group, replay, pause
 INSTRUMENTATION_CODE: -1
-Android 9 x86 emulator, release app 1.5 -> 1.6. Screen and connectivity toggled on this emulator with HTTP fixtures. No real accounts or physical battery measurements.
-Same signing certificate and requested permissions as 1.5.
+Android 9 x86 emulator, release app 1.6 -> 1.7. Screen and connectivity toggled on this emulator with HTTP fixtures. No real accounts or physical battery measurements.
+Same signing certificate and requested permissions as 1.6.
 Clean rebuild: all 6 payload files byte-identical to signed APK (excluding META-INF signatures).
 Verifies
 Verified using v1 scheme (JAR signing): false
