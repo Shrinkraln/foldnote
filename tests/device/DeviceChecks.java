@@ -71,10 +71,68 @@ public class DeviceChecks extends Instrumentation {
                 testLink(c);
                 testCli(db,mock);
                 testConsole(c,db,mock);
+                testBudget(db,mock);
             }finally{mock.endTransaction();}
             result.putString("passed","PASS "+count);
             finish(Activity.RESULT_OK,result);
         }catch(Throwable e){result.putString("problem",android.util.Log.getStackTraceString(e));finish(Activity.RESULT_CANCELED,result);}
+    }
+    private void testBudget(Book book,android.database.sqlite.SQLiteDatabase sql)throws Exception{
+        book.wipe();sql.delete("replay",null,null);
+        long t=time(java.time.LocalDateTime.parse("2026-12-29T11:00"));
+        Period p=Period.current(true,t);
+        Desk d=new Desk(book);
+        check(d.run("local","","bud",t,t).contains("未设预算"),"initially disabled");
+        check(d.run("local","","o c 14",t,t).startsWith("pending:"),"pending coffee");
+        check(d.run("wechat","budget01","bud 100",t,t).startsWith("ok:"),"set from WeChat");
+        check(d.run("wechat","budget01","bud 200",t,t)==null,"duplicate message id");
+        check(d.run("local","","bud .c c 15",t,t).contains("剩余 ¥15.00"),"draft ignored");
+        check(d.run("local","","bud .c c -5",t,t).startsWith("error:"),"invalid budget");
+        check(d.run("local","","pending",t,t).contains("14.00"),"settings leave draft alone");
+        String receipt=d.run("local","","y",t,t);
+        check(receipt.contains("本月总预算  剩余 ¥86.00")&&receipt.contains("本月咖啡  剩余 ¥1.00"),"two limits after confirmation");
+        check(d.run("wechat","budget02","o c 14 .y",t,t).startsWith("warn:"),"duplicate purchase");
+        check(d.run("wechat","budget03","bud .c c",t,t).contains("剩余 ¥1.00"),"duplicate amount unchanged");
+        check(d.run("wechat","budget04","o c 2 .y",t,t).contains("超出 ¥1.00"),"direct spend");
+        check(d.run("local","","r c 3.01 .y",t,t).contains("剩余 ¥2.01"),"refund to scope");
+        check(!d.run("local","","i pay 60 .y",t,t).contains("本月"),"income silent");
+        check(!d.run("local","","m cash 20 .y",t,t).contains("本月"),"transfer silent");
+        check(!d.run("local","","o f 20 .y .d 20261115",t,t).contains("本月"),"prior month silent");
+        check(d.run("local","","bud",t,t).contains("剩余 ¥87.01"),"net budget");
+        check(d.run("local","","bud lm",t,t).contains("未设预算"),"never retroactive");
+        check(d.run("local","","bud 90",t,t).contains("剩余 ¥77.01"),"replace same month");
+        check(d.run("local","","bud .c f 10",t,t).contains("剩余 ¥10.00"),"food scope");
+        check(d.run("local","","记账 午饭11，地铁3",t,t).contains("待记 2"),"multiple pending");
+        receipt=d.run("local","","y",t,t);
+        check(receipt.contains("剩余 ¥63.01")&&receipt.contains("本月餐饮  超出 ¥1.00")&&!receipt.contains("本月咖啡"),"batch affected scopes only");
+        Budget ui=BudgetStore.overview(sql,p,t,book.rows(p));
+        check(ui.lines.get(-1).used==book.summary(p).net(),"UI and report agree");
+        check(ui.describe(-1).equals(d.run("wechat","budget05","bud",t,t)),"app and CLI agree");
+        check(!book.summary(p).detail(p,t).contains("预算"),"no budget in report");
+        Row row=new Row("budget-fixture",t,175,OUT,10,"n");
+        book.put(row);
+        check(d.run("local","","bud .c coffee",t,t).contains("剩余 ¥0.26"),"notification included");
+        row.cat=0;book.put(row);
+        check(d.run("local","","bud .c coffee",t,t).contains("剩余 ¥2.01"),"edit recategorizes");
+        book.remove(row);
+        check(d.run("local","","bud .c f",t,t).contains("超出 ¥1.00"),"remove reverts");
+        long jan=p.to;
+        check(d.run("wechat","budget06","bud",jan,jan).contains("剩余 ¥90.00"),"year rollover resets spending");
+        check(d.run("wechat","budget07","bud 88",jan-1,jan).startsWith("error:"),"reject delayed previous month write");
+        check(d.run("local","","bud .c c off",jan,jan).startsWith("ok:"),"disable category");
+        check(d.run("local","","bud .c c",jan,jan).contains("未设预算"),"category disabled");
+        check(d.run("local","","bud .c c lm",jan,jan).contains("剩余 ¥2.01"),"preserve disabled history");
+        check(d.run("local","","bud 200",jan,jan).contains("剩余 ¥200.00"),"new total");
+        check(d.run("local","","bud lm",jan,jan).contains("剩余 ¥63.01"),"old total unchanged");
+        check(d.run("local","","bud off",jan,jan).startsWith("ok:"),"disable total");
+        String now=d.run("local","","bud",jan,jan);
+        check(!now.contains("总预算")&&now.contains("餐饮"),"disable total preserves category");
+        long feb=p.plus(1).to;
+        check(d.run("local","","bud .c coffee",feb,feb).contains("未设预算"),"disabled stays off");
+        check(d.run("local","","bud .c c 55",feb,feb).contains("剩余 ¥55.00"),"restart");
+        check(d.run("local","","bud lm .c c",feb,feb).contains("未设预算"),"preserve off interval");
+        book.wipe();
+        check(BudgetStore.limits(sql,p,t).lines.isEmpty()&&BudgetStore.limits(sql,p.plus(2),feb).lines.isEmpty(),"ledger reset clears settings");
     }
     private void testDesk(Context c,Book db,android.database.sqlite.SQLiteDatabase mock)throws Exception{
         db.wipe();mock.delete("study",null,null);mock.delete("jobs",null,null);
@@ -82,7 +140,7 @@ public class DeviceChecks extends Instrumentation {
         long t=time(java.time.LocalDateTime.parse("2026-12-28T12:45"));
         Period p=Period.current(true,t);
         Desk d=new Desk(db);
-        check(mock.getVersion()==3,"schema");
+        check(mock.getVersion()==4,"schema");
         check(!d.run("local","","本周账单",t,t).contains("¥0.00"),"no false zero");
         check(d.run("local","","记账 午饭18，咖啡14，地铁3",t,t).contains("待记 3"),"multi draft");
         check(db.rows(p).isEmpty(),"no unconfirmed entries");

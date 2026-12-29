@@ -84,10 +84,14 @@ public class WireChecks extends Instrumentation {
                         if(inbox++==0){
                             check(req.getString("get_updates_buf").equals(""),"new cursor");
                             JSONObject confirm=inbound(SENDER,4,"y");
+                            JSONObject cap=inbound(SENDER,8,"bud .c f 10");
                             msgs.put(inbound("someone-else",1,"本周账单")).put(inbound(SENDER,2,phrase))
                                 .put(inbound(SENDER,3,"o f 9.49 华莱士")).put(confirm).put(confirm)
                                 .put(inbound("someone-else",5,"最近流水")).put(inbound(SENDER,6,"本周账单").put("group_id","group"))
-                                .put(inbound(SENDER,7,"$ ls d 。v"));
+                                .put(inbound(SENDER,7,"$ ls d 。v")).put(cap).put(cap)
+                                .put(inbound("someone-else",9,"bud .c f off"))
+                                .put(inbound(SENDER,10,"bud .c f 11").put("group_id","group"))
+                                .put(inbound(SENDER,11,"bud 。c f"));
                         }else{
                             check("next-1".equals(req.getString("get_updates_buf")),"resume cursor");
                             Thread.sleep(200);
@@ -111,7 +115,7 @@ public class WireChecks extends Instrumentation {
                     JSONObject msg=new JSONObject(text).getJSONObject("message");
                     JSONArray to=msg.getJSONArray("toRecipients");
                     check(to.length()==1&&to.getJSONObject(0).getJSONObject("emailAddress").getString("address").equals(owner),"self only");
-                    check(!msg.has("attachments")&&!msg.has("ccRecipients")&&!msg.has("bccRecipients")&&!text.contains("mock-private-id")&&!text.contains("memo-private")&&!text.contains(SENDER),"summary only");
+                    check(!msg.has("attachments")&&!msg.has("ccRecipients")&&!msg.has("bccRecipients")&&!text.contains("预算")&&!text.contains("mock-private-id")&&!text.contains("memo-private")&&!text.contains(SENDER),"summary only");
                     mails.add(msg.getString("subject"));submitted++;return 202;
                 }
             }
@@ -241,6 +245,9 @@ public class WireChecks extends Instrumentation {
         int code=Activity.RESULT_CANCELED;
         try{
             check(android.os.Build.FINGERPRINT.contains("generic")&&!pref.contains("refresh")&&!pref.contains(BotService.ACCOUNT)&&!pref.contains("pending"),"dedicated emulator");
+            try(android.database.Cursor cur=db.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM budgets",null)){
+                check(cur.moveToFirst()&&cur.getInt(0)==0,"requires empty test budgets");
+            }
             URL.setURLStreamHandlerFactory(protocol->new URLStreamHandler(){
                 protected URLConnection openConnection(URL u){return new Simulated(u);}
             });
@@ -263,9 +270,11 @@ public class WireChecks extends Instrumentation {
             for(int i=0;i<650&&inbox<2&&fail==null;i++)Thread.sleep(150);
             check(fail==null,"handler "+fail);
             check(opened==1&&inbox>=2&&BotService.running,"polling");
-            check(replies.size()==4,"expected four replies, got "+replies.size());
+            check(replies.size()==6,"expected six replies, got "+replies.size());
             check(replies.get(0).contains("配对完成")&&replies.get(1).contains("待记 1")&&replies.get(2).contains("1 笔")&&replies.get(3).contains("9.49")&&replies.get(3).contains("华莱士"),"full flow");
             check(replies.get(1).startsWith("wx@book:~$ o f ")&&replies.get(2).contains("ok: 已记入")&&replies.get(3).contains("TIME   DIR"),"terminal output");
+            check(replies.get(4).contains("餐饮预算 ¥10.00")&&replies.get(5).contains("剩余 ¥0.51"),"budget after replay and group attempts");
+            results.putString("budget","PASS paired setter and query, duplicate ignored, outsiders and group unable to change limits");
             check(Prefs.open(pref.getString("wxCursor",""),BotService.ALIAS).equals("next-1"),"cursor in keystore");
             if(screen)testScreen(ctx,pref,db,results);
             BotService.pause(ctx);
@@ -277,7 +286,7 @@ public class WireChecks extends Instrumentation {
             check(inbox==stoppedAt&&BotService.statistics().contains("stopped")&&opened==1&&!BotService.running,"stale quick did not restart");
             if(saver)testSaver(ctx,pref,results);
             if(offline)results.putString("offline","PASS no polls when offline, resumed on system callback");
-            results.putString("weixin","PASS QR + validation, 1 pair, 1 CLI entry, 4 replies, no outsider or group, replay, pause");
+            results.putString("weixin","PASS QR + validation, 1 pair, 1 CLI entry, 6 replies, no outsider or group, replay, pause");
             BotService.unlink(ctx);
             check(!BotService.statistics().contains("polls"),"unlink forgets counters");
             if(!owner.isEmpty()){
@@ -307,6 +316,7 @@ public class WireChecks extends Instrumentation {
             if(disposable){
                 BotService.unlink(ctx);Prefs.unbind(ctx);
                 db.getWritableDatabase().delete("entries","id=? OR (source='b' AND stamp>=?)",new String[]{"mock-private-id",""+stamp});
+                db.getWritableDatabase().delete("budgets",null,null);
                 db.getWritableDatabase().delete("replay","stamp>=?",new String[]{""+stamp});
             }
         }

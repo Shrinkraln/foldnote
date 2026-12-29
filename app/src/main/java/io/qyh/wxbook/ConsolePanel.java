@@ -170,6 +170,7 @@ final class ConsolePanel {
         key("分类",GOLD,panel::chooseKind);
         key(".v",BLUE,()->option(".v"));key(".y",BLUE,()->option(".y"));
         key("ls",SEA,()->request("ls",false));key("sum",SEA,()->request("sum w",false));
+        key("bud",GOLD,()->request("bud",false));
         key("power",BLUE,()->request("power",false));key("cat",INK,()->request("cat",false));key("help",INK,()->request("help",false));
         key("clear",SUB,()->request("clear",false));
         strip.scrollTo(0,0);

@@ -25,6 +25,7 @@ final class DeskPanel {
     DeskPanel(Home ui){a=ui;p=a.pref;terminal=new ConsolePanel(this);}
     void forget(){terminal.log.clear(true);draft="";if(editor!=null)editor.setText("");}
     void refresh(){
+        if(a.tab==0&&a.ledger.budgets.editing())return;
         if(a.tab==TERM&&editor!=null){terminal.updateStatus();terminal.refreshToday();return;}
         a.render(true);
     }

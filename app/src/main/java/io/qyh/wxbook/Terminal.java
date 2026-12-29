@@ -5,7 +5,7 @@ import static io.qyh.wxbook.Ledger.*;
 
 /** Plain text shared with WeChat. The prompt is a display convention, never a shell. */
 final class Terminal {
-    static final String VERSION="1.7", PROMPT="wx@book:~$ ";
+    static final String VERSION="1.8", PROMPT="wx@book:~$ ";
     static final String EMPTY="warn: 没有待确认的草稿，可能已过期";
     static final String CANCEL="ok: 已取消本对话的草稿";
     static final String CONFIRM="save? [y/n]  10 分钟内确认";
@@ -21,6 +21,7 @@ final class Terminal {
         "  cat [DIR]  分类码\n"+
         "  ls d .v    今日流水含备注\n"+
         "  sum m      本月收支\n"+
+        "  bud        月预算与余额\n"+
         "  man ls     用法与选项\n"+
         "  status     本机服务状态\n  power      收信耗电模式\n  power .v   收信统计与等待\n"+
         "  help zh    中文指令\n\n"+
@@ -30,7 +31,7 @@ final class Terminal {
     static final String ZH=
         "usage: 每次发送一条指令\n"+
         "  记账 午饭18，咖啡14，地铁3\n  确认记账 / 取消\n"+
-        "  本周账单 / 上月报表 / 最近流水\n  这个月咖啡花了多少钱\n"+
+        "  本周账单 / 上月报表 / 最近流水\n  这个月咖啡花了多少钱\n  bud 1800 / bud .c c 200 / bud\n"+
         "  今天数学学了两个小时 / 本周学习\n  投递 英杰 / 面试 英杰 / 求职进度\n\n"+
         "# 联网查询\n  BMS进度 / 小车进度 / AI简报\n  问助手 问题  # 可选模型\n\n$ help";
     static final String QUERY=

@@ -13,9 +13,13 @@ final class Book extends SQLiteOpenHelper {
         return one;
     }
     private final Context ctx;
-    private Book(Context c){super(c,"private.db",null,3);ctx=c;}
+    private Book(Context c){super(c,"private.db",null,4);ctx=c;}
     Context getContextForQuery(){return ctx;}
-    public void onUpgrade(SQLiteDatabase db,int old,int version){if(old<2)createDesk(db);if(old<3)addFields(db);}
+    public void onUpgrade(SQLiteDatabase db,int old,int version){
+        if(old<2)createDesk(db);
+        if(old<3)addFields(db);
+        if(old<4)BudgetStore.create(db);
+    }
     private void addFields(SQLiteDatabase db){
         db.execSQL("ALTER TABLE entries ADD COLUMN memo TEXT NOT NULL DEFAULT ''");
         db.execSQL("ALTER TABLE entries ADD COLUMN marked INTEGER NOT NULL DEFAULT 0");
@@ -31,6 +35,7 @@ final class Book extends SQLiteOpenHelper {
     }
     public void onCreate(SQLiteDatabase db){
         createDesk(db);
+        BudgetStore.create(db);
         db.execSQL("CREATE TABLE entries (id TEXT PRIMARY KEY, stamp INTEGER NOT NULL, cents INTEGER NOT NULL, kind INTEGER, cat INTEGER, source TEXT)");
         addFields(db);
         db.execSQL("CREATE INDEX times ON entries(stamp)");
@@ -109,7 +114,7 @@ final class Book extends SQLiteOpenHelper {
     Summary summary(Period p){return summary(p,rows(p));}
     void wipe(){
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
-        try{for(String t:new String[]{"entries","gaps","matches","todo"})db.delete(t,null,null);db.setTransactionSuccessful();}
+        try{for(String t:new String[]{"entries","gaps","matches","todo","budgets"})db.delete(t,null,null);db.setTransactionSuccessful();}
         finally{db.endTransaction();}
     }
 }

@@ -12,10 +12,11 @@ import static io.qyh.wxbook.Ledger.*;
 /** Period, direction and keyword are view filters. Never apply them to a mailed report. */
 final class LedgerPanel {
     final Home a;
+    final BudgetPanel budgets;
     int kind=-1,category=-1;
     String query="";
     private long amountFilter=-1;
-    LedgerPanel(Home home){a=home;}
+    LedgerPanel(Home home){a=home;budgets=new BudgetPanel(home);}
     void reset(){category=-1;kind=-1;query="";amountFilter=-1;a.visible=40;}
     void search(){
         EditText input=new EditText(a);input.setSingleLine(true);input.setTextSize(16);
@@ -27,14 +28,14 @@ final class LedgerPanel {
         LinearLayout box=a.col();a.pad(box,20,10,20,4);box.addView(input);
         a.small(box,"只查所选周或月。搜索词不会写入终端历史。");
         AlertDialog d=new AlertDialog.Builder(a).setTitle("查找流水").setView(box)
-            .setNegativeButton("取消",null).setNeutralButton("清空",(x,y)->filter(""))
-            .setPositiveButton("查找",(x,y)->filter(input.getText().toString())).create();
+            .setNegativeButton("取消",(x,y)->a.hideEditor(input)).setNeutralButton("清空",(x,y)->{a.hideEditor(input);filter("");})
+            .setPositiveButton("查找",(x,y)->{a.hideEditor(input);filter(input.getText().toString());}).create();
         input.setOnEditorActionListener((v,action,event)->{
             if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)return false;
-            d.dismiss();filter(input.getText().toString());return true;
+            a.hideEditor(input);d.dismiss();filter(input.getText().toString());return true;
         });
-        d.show();input.requestFocus();
         d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        d.show();input.requestFocus();
     }
     void filter(String text){
         query=text.trim();amountFilter=-1;
@@ -179,6 +180,18 @@ final class LedgerPanel {
         LinearLayout tools=a.line();a.gap(a.body,a.compact()?7:10);a.body.addView(tools);
         a.flex(tools,a.light("导入微信账单",a::choose));a.gap(tools,9);
         a.flex(tools,a.light("预览"+p.title(),()->a.preview(p,s)));
+        if(a.month)budgets.show(p,list);
+        else if(a.offset==0){
+            a.gap(tools,9);
+            TextView open=a.light("月预算",()->period(true,0));open.setContentDescription("打开本月预算");
+            a.flex(tools,open);
+            for(int i=0;i<tools.getChildCount();i++){
+                if(tools.getChildAt(i) instanceof TextView){
+                    TextView button=(TextView)tools.getChildAt(i);
+                    a.pad(button,3,9,3,9);button.setTextSize(13);
+                }
+            }
+        }
         if(s.size()==0){
             LinearLayout empty=a.card(WHITE);a.section(empty,"本期暂无记录");
             a.small(empty,"在微信的「服务 → 钱包 → 账单」中下载个人对账表，选择全部交易，再导入原始 XLSX。");

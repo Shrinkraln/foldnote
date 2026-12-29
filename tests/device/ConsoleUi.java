@@ -10,7 +10,7 @@ import android.view.inputmethod.EditorInfo;
 import java.io.*;
 import java.util.concurrent.TimeUnit;
 
-/** Optional UI smoke test on an isolated emulator. Only synthetic input, no confirmed writes. */
+/** Optional UI smoke test on an isolated emulator. Only synthetic entries and limits, removed after the test. */
 public final class ConsoleUi extends Instrumentation {
     private Home ui;
     private int count;
@@ -48,6 +48,64 @@ public final class ConsoleUi extends Instrumentation {
             .hideSoftInputFromWindow(ui.panel.editor.getWindowToken(),0));
         SystemClock.sleep(550);waitForIdleSync();
     }
+    void exerciseBudget(Book book,long at)throws Exception{
+        Period period=Period.current(true,at);
+        tap("打开本月预算");
+        check(ui.tab==0&&ui.month&&ui.offset==0,"jump to current month");
+        check(hasText("管理月预算",View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION),"budget action");
+        Budget first=BudgetStore.limits(book.getReadableDatabase(),period,at);
+        check(first.lines.isEmpty(),"new budget starts empty");
+        int originalHeight=ui.sc.getHeight();
+        runOnMainSync(()->ui.ledger.budgets.edit(first,Budget.TOTAL));
+        settle();SystemClock.sleep(2500);shot("budget-editor");
+        runOnMainSync(()->{
+            android.widget.EditText input=ui.body.findViewWithTag(BudgetPanel.INPUT);
+            input.setText("0");
+        });
+        tap("保存月预算");
+        check(ui.ledger.budgets.editing()&&hasText("请输入大于 0",View.FIND_VIEWS_WITH_TEXT),"invalid limit stays inline");
+        runOnMainSync(()->{
+            android.widget.EditText input=ui.body.findViewWithTag(BudgetPanel.INPUT);
+            input.setText("100");ui.panel.refresh();
+        });
+        tap("保存月预算");
+        SystemClock.sleep(1800);waitForIdleSync();
+        for(int i=0;i<40&&ui.sc.getHeight()<originalHeight;i++){SystemClock.sleep(300);waitForIdleSync();}
+        check(originalHeight>0&&ui.sc.getHeight()>=originalHeight,"keyboard closed on budget save");
+        check(!ui.ledger.budgets.editing()&&hasText("剩余 ¥57.50",View.FIND_VIEWS_WITH_TEXT),"editor uses net spend");
+        Budget changed=BudgetStore.limits(book.getReadableDatabase(),period,at);
+        runOnMainSync(()->ui.ledger.budgets.edit(changed,Budget.TOTAL));settle();
+        runOnMainSync(()->{
+            android.widget.EditText input=ui.body.findViewWithTag(BudgetPanel.INPUT);
+            input.setText("88");
+        });
+        tap("取消预算编辑");
+        check(!ui.ledger.budgets.editing()&&hasText("剩余 ¥57.50",View.FIND_VIEWS_WITH_TEXT),"cancel keeps current limit");
+        Desk d=new Desk(book);
+        d.run("wechat","","bud .c c 15",at,at);
+        d.run("local","","bud .c f 18",at,at);
+        runOnMainSync(()->ui.render(false));settle();
+        check(hasText("剩余 ¥1.00",View.FIND_VIEWS_WITH_TEXT)&&hasText("超出 ¥0.50",View.FIND_VIEWS_WITH_TEXT),"limits and overrun");
+        runOnMainSync(()->{
+            java.util.ArrayList<View> list=new java.util.ArrayList<>();
+            ui.body.findViewsWithText(list,"管理月预算",View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            View card=(View)list.get(0).getParent().getParent();
+            ui.sc.scrollTo(0,Math.max(0,card.getTop()-ui.dp(10)));
+        });
+        settle();shot("budget");
+        runOnMainSync(()->ui.ledger.period(true,-1));settle();
+        check(!hasText("管理月预算",View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION),"read-only history");
+        runOnMainSync(()->ui.ledger.period(true,0));settle();
+        check(hasText("剩余 ¥57.50",View.FIND_VIEWS_WITH_TEXT),"current budget restored");
+    }
+    boolean hasText(String phrase,int flags){
+        boolean[] found={false};
+        runOnMainSync(()->{
+            java.util.ArrayList<View> views=new java.util.ArrayList<>();
+            ui.body.findViewsWithText(views,phrase,flags);found[0]=!views.isEmpty();
+        });
+        return found[0];
+    }
     void exerciseDashboard(ConsolePanel shell)throws Exception{
         long at=System.currentTimeMillis();
         long midnight=time(local(at).toLocalDate().atStartOfDay());
@@ -70,7 +128,7 @@ public final class ConsoleUi extends Instrumentation {
             shot("today");
             tap("隐藏首页金额");check(shell.today.masked&&!shell.today.value.getText().toString().contains("42.50"),"mask");
             tap("概览");check(ui.tab==0,"overview navigation");
-            runOnMainSync(()->ui.ledger.period(true,0));settle();shot("overview");
+            exerciseBudget(book,at);shot("overview");
             tap("查看餐饮支出 ¥18.50");
             check(ui.tab==1&&ui.ledger.category==0&&ui.ledger.kind==OUT,"chart to filtered rows");
             check(ui.ledger.include(data[0])&&!ui.ledger.include(data[1]),"category inclusion");
@@ -91,6 +149,7 @@ public final class ConsoleUi extends Instrumentation {
             tap("显示首页金额");
             tap("返回上次会话");check(shell.log.screen.size()==1&&!shell.log.welcome,"restore transcript");
         }finally{
+            book.getWritableDatabase().delete("budgets",null,null);
             for(Row row:data)book.remove(row);
             Prefs.of(ui).edit().remove(Today.MASK).commit();
         }
@@ -111,6 +170,10 @@ public final class ConsoleUi extends Instrumentation {
             try(android.database.Cursor cursor=Book.get(ctx).getReadableDatabase().rawQuery(
                 "SELECT count(*) FROM entries WHERE id != 'simulator_only_100'",null)){
                 check(cursor.moveToFirst()&&cursor.getInt(0)==0,"requires isolated emulator ledger");
+            }
+            try(android.database.Cursor budgets=Book.get(ctx).getReadableDatabase().rawQuery(
+                "SELECT count(*) FROM budgets",null)){
+                check(budgets.moveToFirst()&&budgets.getInt(0)==0,"requires empty test budgets");
             }
             ui=(Home)startActivitySync(new Intent(ctx,Home.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
             waitForIdleSync();

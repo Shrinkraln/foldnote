@@ -201,6 +201,6 @@ final class Desk {
             if(!near(candidate.at,candidate.amt,candidate.kind))rows.add(candidate);
         }
         for(Row row:rows)book.put(row);
-        return Terminal.receipt(rows,items.length());
+        return Terminal.receipt(rows,items.length())+BudgetStore.receipt(db,rows,now);
     }
 }

@@ -21,7 +21,7 @@ final class ConsoleSession {
     }
     // Give arrow-up a draft instead of a second one-step write.
     static String recallable(String cmd){
-        if(cmd.isEmpty()||cmd.matches("(?i)power\\s+.*")||Cli.first(cmd).matches("y|n|ok|cancel|history|clear"))return "";
+        if(cmd.isEmpty()||cmd.matches("(?i)power\\s+.*")||Cli.first(cmd).matches("y|n|ok|cancel|history|clear|bud|budget"))return "";
         if(Cli.write(cmd))return cmd.replaceAll("(?i)(^|[\\s\\p{Zs}])(?:[.。．]|--?)y(?:es)?(?=$|[\\s\\p{Zs}])","").trim();
         return cmd;
     }
@@ -58,7 +58,7 @@ final class ConsoleSession {
     }
 
     static final String[] WORDS={"out","in","ref","mv","pending","cancel","ok","ls","sum","cat",
-        "power","status","help","man","history","clear","version"};
+        "power","bud","status","help","man","history","clear","version"};
     static List<String> complete(String input){
         // Only complete the last token; never rewrite notes or submit a command.
         if(input.length()>512||input.contains("\n")||input.contains("\"")||input.contains("'")||input.contains("“"))
@@ -66,6 +66,7 @@ final class ConsoleSession {
         String[] t=input.replaceFirst("^[\\s\\p{Zs}]+","").toLowerCase(Locale.ROOT).split("[\\s\\p{Zs}]+",-1);
         String head=t[0],tail=t[t.length-1];
         List<String> options=new ArrayList<>();
+        boolean budget=head.matches("bud|budget");
         int kind=Types.kind(head);
         if(t.length==1){
             if(kind!=-1)return Collections.singletonList(Types.ACTION[kind]);
@@ -75,7 +76,15 @@ final class ConsoleSession {
         else if(t.length==3&&head.equals("power")&&t[1].equals("quiet"))options.add("off");
         else if((t.length==2&&head.matches("cat|cats"))||(head.matches("ls|sum")&&t[t.length-2].matches("[.。．]k")))
             options.addAll(Arrays.asList(Types.ACTION));
-        else if((t.length==2&&kind!=-1)||(head.matches("ls|sum")&&t[t.length-2].matches("[.。．]c"))){
+        else if(budget&&t[t.length-2].matches("[.。．]c(at)?")){
+            int code=Types.lookup(tail);
+            if(code>=0&&Types.ALL[code].allows(Ledger.OUT))return Collections.singletonList(Types.ALL[code].code);
+            for(int cat:Types.ids(Ledger.OUT))options.add(Types.ALL[cat].code);
+        }else if(budget){
+            if(t.length==2)options.addAll(Arrays.asList("lm","off",".c"));
+            else if(t.length==4&&t[1].matches("[.。．]c(at)?"))options.addAll(Arrays.asList("lm","off"));
+            else if(t.length==3)options.add(".c");
+        }else if((t.length==2&&kind!=-1)||(head.matches("ls|sum")&&t[t.length-2].matches("[.。．]c"))){
             int code=Types.lookup(tail);
             if(code>=0&&(kind<0||Types.ALL[code].allows(kind)))return Collections.singletonList(Types.ALL[code].code);
             for(Types.Cat cat:Types.ALL)if(kind<0||cat.allows(kind))options.add(cat.code);

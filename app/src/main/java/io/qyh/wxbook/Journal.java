@@ -18,6 +18,7 @@ final class Journal {
         }
         switch(req.op){
             case HELP:return req.help+(channel.equals("local")&&req.help.equals(Cli.HELP)?Terminal.LOCAL_HELP:"");
+            case BUDGET:return BudgetStore.reply(desk.db,req,now);
             case POWER:
                 if(req.title.equals("now")&&!channel.equals("local"))
                     return "error: power now 仅在本机使用。微信新指令会自动恢复快速收信。";

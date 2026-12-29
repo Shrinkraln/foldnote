@@ -144,6 +144,13 @@ public final class Home extends Activity {
             runOnUiThread(()->{if(isDestroyed())return;busy=false;progress.setVisibility(View.INVISIBLE);render(true);if(msg!=null)info("收支小记",msg);});
         });
     }
+    // Dismiss the keyboard before removing the editor from the window.
+    void hideEditor(EditText input){
+        input.setShowSoftInputOnFocus(false);
+        android.os.IBinder token=input.getWindowToken();
+        if(token!=null)getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(token,0);
+        input.clearFocus();
+    }
     void go(int n){
         if(tab!=n)getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(nav.getWindowToken(),0);
         tab=n;render(false);
@@ -178,6 +185,7 @@ public final class Home extends Activity {
         rule(head);
     }
     void render(boolean keep){
+        ledger.budgets.closeInput();
         panel.remember();int y=keep?sc.getScrollY():0;
         head.removeAllViews();dock.removeAllViews();body.removeAllViews();nav.removeAllViews();
         head.setVisibility(View.VISIBLE);nav.setVisibility(View.VISIBLE);
@@ -376,7 +384,7 @@ public final class Home extends Activity {
         small(file,"本机私有数据库 · 人民币 · 暂不云备份。卸载前请保留微信导出的原始表格。");
         if(pref.contains("importTime"))small(file,"上次导入  "+date(pref.getLong("importTime",0),"yyyy-MM-dd HH:mm"));
         gap(file,7);file.addView(light("导入微信 XLSX",this::choose));
-        file.addView(button("清空本机流水",RED,WHITE,()->confirm("永久清空账本？","所有流水、预记和匹配记录都会删除。将暂停预记和定时寄送，邮箱仍保持绑定。","清空",()->{
+        file.addView(button("清空本机流水",RED,WHITE,()->confirm("永久清空账本？","所有流水、预记、匹配记录和历月预算都会删除。将暂停预记和定时寄送，邮箱仍保持绑定。","清空",()->{
             Timer.enable(this,false);pref.edit().putBoolean("capture",false).remove("lastSignal").remove("importTime").remove("captureError").apply();book.wipe();panel.forget();render(true);
         })));
     }
