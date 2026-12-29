@@ -105,7 +105,7 @@ public class ConsoleCheck {
         ok(parse("n").op==Cli.Op.CANCEL&&parse("N").op==parse("cancel").op,"no");
         ok(parse("man sum").help.contains("usage: sum")||parse("man sum").help.contains("sum [PERIOD]"),"manual");
         ok(parse("man power").help.contains("eco"),"power docs");
-        ok(parse("version").help.equals("shouzhi 1.8"),"version");
+        ok(parse("version").help.equals("foldnote 1.9"),"version");
         ok(parse("status").op==Cli.Op.STATUS,"state");
         ok(parse("power").op==Cli.Op.POWER&&parse("power").title.isEmpty(),"power read");
         ok(parse("power LIVE").title.equals("live")&&parse("power eco").title.equals("eco"),"write mode");

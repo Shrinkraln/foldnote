@@ -67,7 +67,7 @@ final class Ilink {
                 h.setRequestProperty("X-WECHAT-UIN",Base64.getEncoder().encodeToString(n.getBytes(StandardCharsets.US_ASCII)));
                 if(token!=null){
                     h.setRequestProperty("Authorization","Bearer "+token);
-                    payload.put("base_info",new JSONObject().put("channel_version","3.0.0/shouzhi-"+Terminal.VERSION).put("bot_agent","Shouzhi/"+Terminal.VERSION));
+                    payload.put("base_info",new JSONObject().put("channel_version","3.0.0/foldnote-"+Terminal.VERSION).put("bot_agent","Foldnote/"+Terminal.VERSION));
                 }
                 post(h,payload);
             }

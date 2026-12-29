@@ -5,4 +5,5 @@
   <instrumentation android:name="io.qyh.wxbook.WireChecks" android:targetPackage="io.qyh.wxbook"/>
   <instrumentation android:name="io.qyh.wxbook.DeviceChecks" android:targetPackage="io.qyh.wxbook"/>
   <instrumentation android:name="io.qyh.wxbook.ConsoleUi" android:targetPackage="io.qyh.wxbook"/>
+  <instrumentation android:name="io.qyh.wxbook.DayDialogs" android:targetPackage="io.qyh.wxbook"/>
 </manifest>

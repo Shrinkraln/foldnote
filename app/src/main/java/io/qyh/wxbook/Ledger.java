@@ -101,7 +101,7 @@ final class Ledger {
             return "账单 "+imported+" 笔 · 通知预记 "+auto+" 笔 · 手记 "+manual+" 笔";
         }
         String detail(Period p,long now){
-            StringBuilder s=new StringBuilder("# shouzhi  /  ").append(p.month?"month":"week").append("  /  CNY\n")
+            StringBuilder s=new StringBuilder("# foldnote  /  ").append(p.month?"month":"week").append("  /  CNY\n")
                 .append(p.span()).append("\n# 北京时间");
             if(now<p.to)s.append("，截至 ").append(date(now,"MM-dd HH:mm"));
             s.append("\n# ").append(note()).append('\n');

@@ -72,7 +72,7 @@ final class Desk {
             !BotService.running?"stopped":"等待网络恢复".equals(p.getString(BotService.STATE,""))?"offline":p.getString(BotService.STATE,"").startsWith("连接中断")?"retry":"running";
         boolean draft;
         try(Cursor r=db.rawQuery("SELECT 1 FROM todo WHERE channel=?",new String[]{channel})){draft=r.moveToFirst();}
-        return "shouzhi "+Terminal.VERSION+"  "+date(now,"MM/dd HH:mm")+" +08\n"+
+        return "foldnote "+Terminal.VERSION+"  "+date(now,"MM/dd HH:mm")+" +08\n"+
             "session    "+channel+"\n"+
             "draft      "+(draft?"pending":"none")+"\n"+
             "wechat     "+wx+"\n"+"power      "+Prefs.mode(p).id+"\n"+

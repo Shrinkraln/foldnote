@@ -83,6 +83,9 @@ final class Ui {
                     box(c,2,3.5f,22,20.5f,3);line(c,6.5f,8.5f,10,12,6.5f,15.5f);line(c,12.5f,15.5f,17.5f,15.5f);break;
                 case "prompt":
                     paint.setStrokeWidth(2.6f);line(c,4,6,10,12,4,18);line(c,12,18,20,18);break;
+                case "calendar":
+                    box(c,3,5,21,21,3);line(c,3,10,21,10);line(c,8,3,8,7);line(c,16,3,16,7);
+                    line(c,8,15,11,18,16,13);break;
                 case "pie":
                     c.drawArc(2.7f,3.7f,20.3f,21.3f,0,270,true,paint);
                     c.drawArc(4.5f,1.5f,22.5f,19.5f,270,90,true,paint);break;

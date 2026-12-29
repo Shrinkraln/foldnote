@@ -106,7 +106,7 @@ final class Outlook {
     static String card(String title,String report){
         String safe=report.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\n","<br>");
         return "<div style='background:#eff5f2;padding:18px;font:15px/1.85 sans-serif;color:#163c33'><div style='max-width:540px;margin:auto;background:white;border-radius:16px;overflow:hidden'>"+
-            "<div style='background:#13483c;color:#e7f7ee;padding:22px 24px'><div style='letter-spacing:3px;font-size:12px'>收支小记 · 微信</div><b style='font-size:23px'>"+title+"</b></div>"+
+            "<div style='background:#13483c;color:#e7f7ee;padding:22px 24px'><div style='letter-spacing:3px;font-size:12px'>折页 · 微信</div><b style='font-size:23px'>"+title+"</b></div>"+
             "<div style='padding:24px'>"+safe+"</div><div style='padding:0 24px 22px;color:#527569;font-size:12px'>仅发送给本人 · 人民币 / 北京时间</div></div></div>";
     }
     static synchronized void send(Context c,String subject,String report,boolean auto)throws Exception{

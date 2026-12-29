@@ -84,7 +84,7 @@ public final class BotService extends Service {
         PendingIntent open=PendingIntent.getActivity(this,91,new Intent(this,Home.class).setAction("io.qyh.wxbook.DESK"),flags);
         PendingIntent pause=PendingIntent.getService(this,92,new Intent(this,BotService.class).setAction(PAUSE),flags);
         Notification.Builder builder=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle("收支小记 · 微信助手").setContentText(state).setOnlyAlertOnce(true)
+            .setContentTitle("折页 · 微信助手").setContentText(state).setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(open).setOngoing(true);
         if(prefs.contains(OWNER)){

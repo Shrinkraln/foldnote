@@ -80,7 +80,7 @@ final class Cli {
         if(topic.matches("bud|budget"))return info(Budget.MAN);
         if(topic.equals("power"))return info(Pace.MAN);
         if(topic.equals("status"))return info("usage: status\n# 查看本机服务状态，不连接外部服务");
-        if(topic.matches("version|[.]version"))return info("shouzhi "+Terminal.VERSION);
+        if(topic.matches("version|[.]version"))return info("foldnote "+Terminal.VERSION);
         if(!topic.matches("help|man|[.]h|[.]help|"))throw new Bad("no manual entry\nhint: help");
         return info(HELP);
     }

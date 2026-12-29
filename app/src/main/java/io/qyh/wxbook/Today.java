@@ -46,6 +46,10 @@ final class Today {
         value.setGravity(Gravity.CENTER_VERTICAL);
         fields.addView(value,new LinearLayout.LayoutParams(-1,a.dp(41)));
         a.gap(fields,a.compact()?1:5);detail=a.label("",12,0xffb4d6ce,false);fields.addView(detail);
+        // Make the amount and date an entry point, keeping the eye a separate control.
+        Runnable day=()->{a.days.select(DayPanel.today());a.go(Home.WORK);};
+        Ui.tap(a,value,"打开今日工作台",day);
+        detail.setOnClickListener(v->day.run());
         a.body.addView(card);reload();
     }
     void reload(){

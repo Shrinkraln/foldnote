@@ -19,10 +19,10 @@ java -m jdk.jartool/sun.tools.jar.Main cf "$scratch/classes.jar" -C "$scratch/cl
 (cd "$scratch/dex"; zip -q -0 ../unsigned.apk classes*.dex)
 "$bt/zipalign" -f -p 4 "$scratch/unsigned.apk" "$scratch/aligned.apk"
 if [[ -n "${SIGNING_KEY:-}" && -n "${PASSWORD_FILE:-}" ]]; then
-    "$bt/apksigner" sign --ks "$SIGNING_KEY" --ks-pass "file:$PASSWORD_FILE" --out "$out/Shouzhi.apk" "$scratch/aligned.apk"
-    "$bt/apksigner" verify --verbose --print-certs "$out/Shouzhi.apk"
+    "$bt/apksigner" sign --ks "$SIGNING_KEY" --ks-pass "file:$PASSWORD_FILE" --out "$out/Foldnote.apk" "$scratch/aligned.apk"
+    "$bt/apksigner" verify --verbose --print-certs "$out/Foldnote.apk"
 else
-    cp "$scratch/aligned.apk" "$out/Shouzhi-unsigned.apk"
+    cp "$scratch/aligned.apk" "$out/Foldnote-unsigned.apk"
     echo 'Unsigned APK. Set SIGNING_KEY and PASSWORD_FILE to sign with your own keystore.'
 fi
 

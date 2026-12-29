@@ -51,6 +51,7 @@ public class DeviceChecks extends Instrumentation {
             mock.beginTransaction();
             try{
                 db.wipe();
+                calendar(db);
                 long at=f.rows.get(0).at;
                 Parse a=notice("微信支付","茶百道 支付成功 ¥14.00",at,"dummy");
                 db.receive(a,at,"dummy");
@@ -140,7 +141,7 @@ public class DeviceChecks extends Instrumentation {
         long t=time(java.time.LocalDateTime.parse("2026-12-28T12:45"));
         Period p=Period.current(true,t);
         Desk d=new Desk(db);
-        check(mock.getVersion()==4,"schema");
+        check(mock.getVersion()==5,"schema");
         check(!d.run("local","","本周账单",t,t).contains("¥0.00"),"no false zero");
         check(d.run("local","","记账 午饭18，咖啡14，地铁3",t,t).contains("待记 3"),"multi draft");
         check(db.rows(p).isEmpty(),"no unconfirmed entries");
@@ -345,5 +346,57 @@ public class DeviceChecks extends Instrumentation {
             if(saved)restore.putBoolean(Pace.LEGACY,eco);else restore.remove(Pace.LEGACY);
             restore.commit();
         }
+    }
+    // Called inside the existing rolled-back test transaction.
+    void calendar(Book book){
+        java.time.LocalDate d=java.time.LocalDate.of(2026,12,31),next=d.plusDays(1);
+        long midnight=time(d.atStartOfDay()),end=time(next.atStartOfDay());
+        book.put(new Row("day-left",midnight-1,9900,OUT,0,"m"));
+        book.put(new Row("day-start",midnight,3000,OUT,0,"m"));
+        book.put(new Row("day-refund",midnight+5000,400,REFUND,0,"x"));
+        book.put(new Row("day-transfer",end-2,7500,INTERNAL,17,"m"));
+        book.put(new Row("day-income",end-1,2000,IN,15,"m"));
+        book.put(new Row("day-right",end,8800,OUT,0,"m"));
+        android.database.sqlite.SQLiteDatabase db=book.getWritableDatabase();
+        db.execSQL("INSERT INTO study VALUES(?,?,?)",new Object[]{midnight,"测试科目",35});
+        db.execSQL("INSERT INTO study VALUES(?,?,?)",new Object[]{end,"测试科目",10});
+        db.execSQL("INSERT INTO jobs VALUES(?,?,?)",new Object[]{"测试公司","待复盘",end-1});
+        long id=DayBook.save(book,0,"  整理记录  ",d);
+        long old=DayBook.save(book,0,"未完成",d.minusDays(1));
+        long future=DayBook.save(book,0,"下月复练",next);
+        DayBook page=new DayBook(book,d,d);
+        check(page.entries.size()==4&&page.totals.net()==2600&&page.totals.balance()==-600,"day totals");
+        check(page.entries.get(0).at==end-1&&page.entries.get(3).at==midnight,"half open day");
+        check(page.minutes==35&&page.activity.size()==2,"daily activities");
+        check(page.tasks.size()==2&&page.late==1&&page.tasks.get(0).id==old,"overdue");
+        check(page.tasks.get(1).title.equals("整理记录"),"trim title");
+        check(DayBook.upcoming(book,d).get(0).id==future,"upcoming across year");
+        DayBook.complete(book,old,true);
+        check(new DayBook(book,d,d).tasks.size()==1,"closed late task no longer overdue");
+        DayBook.complete(book,id,true);
+        check(new DayBook(book,d,d).completed==1,"done");
+        DayBook.complete(book,id,false);
+        DayBook.save(book,id,"已改期",next);
+        check(new DayBook(book,d,d).tasks.isEmpty(),"move out");
+        DayBook tomorrow=new DayBook(book,next,d);
+        check(tomorrow.tasks.size()==2&&tomorrow.completed==0&&tomorrow.tasks.get(0).id==id,"move in and reopen");
+        DayBook.remove(book,id);
+        check(new DayBook(book,next,d).tasks.size()==1,"delete by id");
+        boolean rejected=false;
+        try{DayBook.save(book,0,"   ",d);}catch(IllegalArgumentException ex){rejected=true;}
+        check(rejected,"blank task");
+        for(String name:new String[]{"job","interview","note","study"}){
+            Intent i=DayPanel.module("https://fixture.test.chatgpt.site",name);
+            check(Intent.ACTION_VIEW.equals(i.getAction())&&i.getData().toString().equals("https://fixture.test.chatgpt.site/#"+name)&&i.getExtras()==null,"web destination only");
+        }
+        rejected=false;
+        try{DayPanel.module("https://fixture.test.chatgpt.site.example.org","job");}
+        catch(IllegalArgumentException ex){rejected=true;}
+        check(rejected,"reject foreign site");
+        book.wipe();
+        check(new DayBook(book,next,d).tasks.size()==1,"ledger wipe leaves deadlines intact");
+        db.delete("study","subject=?",new String[]{"测试科目"});
+        db.delete("jobs","name=?",new String[]{"测试公司"});
+        db.delete("deadlines",null,null);
     }
 }

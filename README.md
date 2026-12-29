@@ -1,10 +1,33 @@
-# 收支小记 1.8 · 安卓单机版
+# 折页 · Foldnote 1.9
 
-个人微信流水记录与 Outlook 自寄，Android 8.0（API 26）及以上。使用 Android SDK 35、Java 8 语法、Android 系统控件和 SQLite。微信 ClawBot 文字接入按腾讯公开协议实现，二维码使用 ZXing Core 3.5.3。无需常开电脑、Python 服务、AstrBot 或模型账户。详见[手机设置](Shouzhi-WeChat-Guide.md)、[命令速查](COMMANDS.md)和[更新记录](CHANGELOG.md)。
+按日期管理流水、截止事项和学习记录的 Android 个人工作台。支持微信记账和 Outlook 自寄，适用 Android 8.0（API 26）及以上。使用 Android SDK 35、Java 8 语法、Android 系统控件和 SQLite。微信 ClawBot 文字接入按腾讯公开协议实现，二维码使用 ZXing Core 3.5.3。无需常开电脑、Python 服务、AstrBot 或模型账户。详见[手机设置](Foldnote-Guide.md)、[命令速查](COMMANDS.md)和[更新记录](CHANGELOG.md)。
 
 这是个人定制项目。自寄版仅允许用预设的本人 Outlook 发给同一个邮箱。公开源码默认关闭自寄，自己构建时可按下文绑定本人的邮箱。项目查询固定读取两个公开 GitHub 仓库，见 PublicQueries.java。学习、求职和收支分表保存，仅收支汇总进入报告。
 
-## 1.8 月预算
+## 从收支小记升级
+
+这里是原 `shouzhi-wechat` 仓库，应用更名为「折页」。使用同一签名的安装包直接覆盖升级，保留包名 `io.qyh.wxbook`、原账本和授权配置。请勿先卸载。已有检出可以用下面的命令更新远端。
+
+```bash
+git remote set-url origin https://github.com/Shrinkraln/foldnote.git
+```
+
+## 工作台
+
+底栏点「工作台」，或点终端首页的金额和日期进入今天。以北京时间的自然日归集，同一条流水可以从日期和周月视图打开。
+
+| 操作 | 结果 |
+| --- | --- |
+| 点日期，或用左右箭头切换 | 查看这一天的净支出、收入、退款、流水明细、学习时长和本机求职记录。每家公司只保留最后一次状态更新。 |
+| 在今天或过去的日期点「+ 手记」 | 表单预填所选日期，仍需确认时间和金额。点原有流水可更正。 |
+| 点「+ DDL」 | 录入事项和截止日。今天还会显示未处理的逾期项和接下来最近的四项。 |
+| 点事项标题，或点「完成」「撤销」 | 改名、改期、删除或切换完成状态。逾期事项完成后可在原截止日找回。 |
+
+截止事项只存本机，清空账本时保留。它们不写入系统日历，不触发通知，也不会出现在收支邮件中。学习和求职仍可从终端录入。
+
+个人构建可在执行 `bash build.sh` 前设置 `WORKSPACE_ORIGIN` 为自己的 ChatGPT Sites HTTPS 根地址，不带路径、查询参数或末尾斜杠。启用后，工作台底部显示实习投递、面试复盘、知识库和备考管理入口，交由浏览器打开并使用网站原有的登录与权限。链接仅含站点地址和栏目名。手机与网站各自保存数据，未提供双向同步。公开构建默认不配置地址，请勿公开包含个人配置的 APK。
+
+## 月预算
 
 可以直接在手机「概览 → 月预算 → 设置」选每月总额或单个支出分类，也可以在终端、已配对的微信私聊里逐行发命令。默认没有额度，以下数字都是示例。
 
@@ -20,7 +43,7 @@ bud
 
 ## 手机界面
 
-- **终端首页**显示北京时间今天的净支出（支出减退款）和账本记录数。没有记录时显示横线。眼睛按钮只隐藏首页金额，设置保存在本机，不会遮盖流水、命令输出或邮件。
+- **终端首页**显示北京时间今天的净支出（支出减退款）和账本记录数。没有记录时显示横线。眼睛按钮同时隐藏终端首页金额和工作台金额、明细。设置保存在本机，独立的流水页、命令输出和邮件仍显示金额。
 - **快速记账**可选餐饮、咖啡、交通、购物。点击只填入命令前缀，应用会请求数字键盘。输入金额，可点 `ABC 备注` 切回文字键盘。回车后核对草稿再点 `y 确认`。也可以先输入纯数字再选分类。其他方向和分类使用「全部分类」。
 - **终端会话**用左上角的箭头回首页，点击「返回上次会话」接着操作。界面回退不会清除历史或取消草稿。`pending` 显示本机待确认草稿。微信仍通过原来的文字命令记账。
 - **概览**支持按周和按月切换。点击支出去向中的任意分类，打开该期该分类的支出。选「查看全部流水」会取消筛选。周报仍以周日 22:00 为分界。
@@ -113,9 +136,9 @@ OUTLOOK_OWNER_SHA256="$digest" bash build.sh
 unset digest
 ```
 
-`generate-owner.sh` 只接受 64 个小写十六进制字符或空值。未设置时无法登录、自寄或导出邮件草稿，记账和微信仍可使用。邮箱校验值只用于限制发件与收件账户。已有授权与新构建配置不符时，请重新授权。个人构建的 APK 内含该校验值，应妥善保管。旧版提交历史仍包含当时的校验值。
+`generate-owner.sh` 的邮箱参数 `OUTLOOK_OWNER_SHA256` 只接受 64 个小写十六进制字符或空值。未设置时无法登录、自寄或导出邮件草稿，记账和微信仍可使用。邮箱校验值只用于限制发件与收件账户。已有授权与新构建配置不符时，请重新授权。个人构建的 APK 内含该校验值，应妥善保管。旧版提交历史仍包含当时的校验值。
 
-不设置签名参数时输出 build/local/Shouzhi-unsigned.apk。若有自己的签名文件，可将 SIGNING_KEY 和 PASSWORD_FILE 设置为密钥库和权限受限的本地密码文件的绝对路径，密钥和库使用同一密码。再次执行脚本得到已签名的 build/local/Shouzhi.apk。不要把密钥或密码文件放进源码库。
+不设置签名参数时输出 build/local/Foldnote-unsigned.apk。若有自己的签名文件，可将 SIGNING_KEY 和 PASSWORD_FILE 设置为密钥库和权限受限的本地密码文件的绝对路径，密钥和库使用同一密码。再次执行脚本得到已签名的 build/local/Foldnote.apk。不要把密钥或密码文件放进源码库。
 
 自行签名的包无法直接覆盖本次提供的安装包。若计划自行维护，建议从首次安装起就使用自己的签名，后续保持同一密钥。新的签名哈希可以在「自动化 → 首次注册指南与签名」中复制，记得同步更新微软注册平台。源码和安装包不包含明文邮箱、密码、授权令牌、客户端密钥或签名私钥。
 
@@ -124,6 +147,7 @@ unset digest
 | 文件 | 职责 |
 |---|---|
 | Home.java | 导航、系统分享与文件选择、手记、信息提示、授权入口 |
+| DayBook.java、DayPanel.java | 自然日汇总、截止事项、改期和可选的私有网页入口 |
 | Ui.java、Today.java | 本地图标与静态像素插画、当日净支出和首页隐藏金额选项 |
 | Budget.java、BudgetStore.java、BudgetPanel.java | 月预算命令、按月生效的额度、余额计算和概览编辑器 |
 | LedgerPanel.java | 周月概览、分类明细、按日分组和本地搜索 |
@@ -158,19 +182,22 @@ unset digest
 ## 测试
 
 - tests/run.sh 对两份虚构样本做 41 项账本断言，另有 175 项命令和分类检查、300 项终端与省电检查、76 项预算检查。文件由 tests/examples.py 生成，复现生成过程需要 Python、openpyxl、XlsxWriter，直接运行断言不需 Python。两张表包含相同交易，请勿导入自己的真实账本。
-- Android 9 模拟器实测覆盖安装、204 项设备断言、57 项界面检查、断网恢复、通知加速、锁屏停收、解锁恢复、系统省电开关切换以及微信、微软模拟收发。测试输出在 tests/results.txt 中。模拟连接在独立测试进程内使用本地 HTTP 响应，没有连接真实账户。
+- Android 9 模拟器回归套件涵盖覆盖安装、日期边界、截止事项、界面检查、断网恢复、通知加速、锁屏停收、解锁恢复、系统省电开关切换以及微信、微软模拟收发。测试输出在 tests/results.txt 中。模拟连接在独立测试进程内使用本地 HTTP 响应，没有连接真实账户。
 - tests/device 仅用于隔离的 Android 9 空白模拟器。测试会改写模拟器的本地记录和设置，不可在个人手机上运行。设备测试的签名期望值对应本次发布证书。若自行构建，请同步修改 DeviceChecks.java 中的两处签名及回调 URI 期望值。使用自己的同一把测试密钥签署应用与测试包。
 
 ```bash
 bash tests/device/build-test.sh
-adb -e install -r build/local/Shouzhi.apk
+adb -e install -r build/local/Foldnote.apk
 adb -e install -r build/instrumentation/check.apk
 adb -e shell am instrument -w io.qyh.wxbook.checks/io.qyh.wxbook.DeviceChecks
 adb -e shell am instrument -w io.qyh.wxbook.checks/io.qyh.wxbook.ConsoleUi
+adb -e shell am instrument -w io.qyh.wxbook.checks/io.qyh.wxbook.DayDialogs
 adb -e shell am instrument -w io.qyh.wxbook.checks/io.qyh.wxbook.WireChecks
 ```
 
 ConsoleUi 需要无个人参数和流水的初始测试设备，可保留 UpgradeSeed 的单笔测试流水。先执行 DeviceChecks 验证旧设置，再执行 ConsoleUi，后者会切换到 eco，并临时写入 7 笔虚构交易和 3 项测试预算来核对净支出、预算编辑、隐藏金额、分类跳转及筛选，完成后清除这些样例。若在单独的 Android 9 模拟器中复测断网和息屏，可用 `bash tests/device/verify-idle.sh` 替代最后一条 WireChecks 命令。该脚本需要初始 Wi-Fi 和移动数据均已开启的模拟器，需要初始关闭系统省电，会切换两种网络、休眠和唤醒屏幕、模拟拔电和切换省电模式。测试后恢复供电与网络。模拟器需支持前台服务并已有应用和配套测试包。锁屏测试使用无密码的滑动锁屏模拟器。关闭滑动锁屏时该项显示 SKIP。
+
+DayDialogs 通过 Android 测试接口点开工作台，选择昨天，新增、修改、完成、撤销和删除测试事项，再补录一笔测试流水，检查它没有计入今天。仅在隔离的空白模拟器上运行。
 
 默认 WireChecks 只模拟微信，加上参数 `-e owner <与测试包内校验值相符的虚构邮箱>` 可同时模拟发信。应先在自己的测试构建中将 OUTLOOK_OWNER_SHA256 设为该虚构邮箱的校验值。UpgradeSeed 在 1.0、1.3、1.4、1.5、1.6 或 1.7 的隔离安装中预置一条 47.35 元的虚构流水。1.3 设为 live，1.4 至 1.7 设为 sleep，供升级验证。测试代码与测试包均未打进交付 APK。
 

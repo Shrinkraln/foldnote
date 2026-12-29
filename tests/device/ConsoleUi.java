@@ -106,6 +106,32 @@ public final class ConsoleUi extends Instrumentation {
         });
         return found[0];
     }
+    void exerciseDay(Book book)throws Exception{
+        java.time.LocalDate day=DayPanel.today();
+        long id=DayBook.save(book,0,"整理面试中的追问",day);
+        long next=DayBook.save(book,0,"提交实验报告",day.plusDays(1));
+        long stamp=System.currentTimeMillis();
+        book.getWritableDatabase().execSQL("INSERT INTO study VALUES(?,?,?)",new Object[]{stamp,"数字电路",45});
+        try{
+            tap("工作台");
+            check(ui.tab==Home.WORK&&hasText("金额与流水已隐藏",View.FIND_VIEWS_WITH_TEXT),"privacy on day");
+            tap("显示金额");
+            check(hasText("42.50",View.FIND_VIEWS_WITH_TEXT)&&hasText("学习 45 分钟",View.FIND_VIEWS_WITH_TEXT),"day overview");
+            shot("day");
+            tap("完成 整理面试中的追问");
+            check(hasText("已完成",View.FIND_VIEWS_WITH_TEXT),"finish deadline");
+            tap("撤销完成 整理面试中的追问");
+            check(hasText("点此编辑",View.FIND_VIEWS_WITH_TEXT),"reopen deadline");
+            tap("查看 "+day.plusDays(1)+" 提交实验报告");
+            check(ui.days.selected().equals(day.plusDays(1))&&!hasText("午餐",View.FIND_VIEWS_WITH_TEXT),"jump to future");
+            tap("前一天");
+            check(ui.days.selected().equals(day)&&hasText("午餐",View.FIND_VIEWS_WITH_TEXT),"day back");
+            tap("隐藏金额");
+        }finally{
+            DayBook.remove(book,id);DayBook.remove(book,next);
+            book.getWritableDatabase().delete("study","subject=? AND stamp=?",new String[]{"数字电路",""+stamp});
+        }
+    }
     void exerciseDashboard(ConsolePanel shell)throws Exception{
         long at=System.currentTimeMillis();
         long midnight=time(local(at).toLocalDate().atStartOfDay());
@@ -127,6 +153,7 @@ public final class ConsoleUi extends Instrumentation {
             check(shell.today.value.getText().toString().contains("42.50"),"show net");
             shot("today");
             tap("隐藏首页金额");check(shell.today.masked&&!shell.today.value.getText().toString().contains("42.50"),"mask");
+            exerciseDay(book);
             tap("概览");check(ui.tab==0,"overview navigation");
             exerciseBudget(book,at);shot("overview");
             tap("查看餐饮支出 ¥18.50");

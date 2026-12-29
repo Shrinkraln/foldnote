@@ -31,7 +31,7 @@ final class WeixinLogin {
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         image.setContentDescription("仅限本人微信扫描的临时绑定二维码");
         layout.addView(image,new LinearLayout.LayoutParams(-1,a.dp(245)));
-        a.small(layout,"① 截图保存二维码，切到微信「扫一扫 → 相册」识别。\n② 只在微信里确认连接自己的 ClawBot。回到小记后点击「启动并配对」。");
+        a.small(layout,"① 截图保存二维码，切到微信「扫一扫 → 相册」识别。\n② 只在微信里确认连接自己的 ClawBot。回到折页后点击「启动并配对」。");
         a.small(layout,"不要转发截图。绑定后删除截图。如果相册不可用，可借另一块屏幕临时显示二维码。");
         ScrollView sv=new ScrollView(a);sv.addView(layout);
         dialog=new AlertDialog.Builder(a).setTitle("连接我的微信").setView(sv).setNegativeButton("取消",null).create();

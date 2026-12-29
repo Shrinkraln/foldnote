@@ -180,7 +180,7 @@ final class DeskPanel {
         LinearLayout actions=a.line();wx.addView(actions);
         a.flex(actions,a.button("系统设置",SEA,WHITE,()->{
             try{a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+a.getPackageName())));}
-            catch(Exception ex){a.toast("请在系统设置的应用管理中找到收支小记");}
+            catch(Exception ex){a.toast("请在系统设置的应用管理中找到折页");}
         }));
         a.flex(actions,a.button("解除绑定",RED,WHITE,()->a.confirm("断开微信助手？","将停止接收并删除本地授权、配对信息和微信草稿，保留已记流水。请另在微信的 ClawBot 设置中断开授权。","断开",()->{
             BotService.unlink(a);a.render(false);

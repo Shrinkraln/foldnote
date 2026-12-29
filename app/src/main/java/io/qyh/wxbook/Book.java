@@ -13,12 +13,13 @@ final class Book extends SQLiteOpenHelper {
         return one;
     }
     private final Context ctx;
-    private Book(Context c){super(c,"private.db",null,4);ctx=c;}
+    private Book(Context c){super(c,"private.db",null,5);ctx=c;}
     Context getContextForQuery(){return ctx;}
     public void onUpgrade(SQLiteDatabase db,int old,int version){
         if(old<2)createDesk(db);
         if(old<3)addFields(db);
         if(old<4)BudgetStore.create(db);
+        if(old<5)DayBook.create(db);
     }
     private void addFields(SQLiteDatabase db){
         db.execSQL("ALTER TABLE entries ADD COLUMN memo TEXT NOT NULL DEFAULT ''");
@@ -36,6 +37,7 @@ final class Book extends SQLiteOpenHelper {
     public void onCreate(SQLiteDatabase db){
         createDesk(db);
         BudgetStore.create(db);
+        DayBook.create(db);
         db.execSQL("CREATE TABLE entries (id TEXT PRIMARY KEY, stamp INTEGER NOT NULL, cents INTEGER NOT NULL, kind INTEGER, cat INTEGER, source TEXT)");
         addFields(db);
         db.execSQL("CREATE INDEX times ON entries(stamp)");
@@ -100,9 +102,10 @@ final class Book extends SQLiteOpenHelper {
         }finally{db.endTransaction();}
         return new int[]{added,matched};
     }
-    List<Row> rows(Period p){
+    List<Row> rows(Period p){return rows(p.from,p.to);}
+    List<Row> rows(long from,long to){
         ArrayList<Row> list=new ArrayList<>();
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,stamp,cents,kind,cat,source,memo,marked FROM entries WHERE stamp>=? AND stamp<? ORDER BY stamp DESC,id",new String[]{""+p.from,""+p.to})){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,stamp,cents,kind,cat,source,memo,marked FROM entries WHERE stamp>=? AND stamp<? ORDER BY stamp DESC,id",new String[]{""+from,""+to})){
             while(c.moveToNext())list.add(new Row(c.getString(0),c.getLong(1),c.getLong(2),c.getInt(3),c.getInt(4),c.getString(5),c.getString(6),c.getInt(7)!=0));
         }
         return list;

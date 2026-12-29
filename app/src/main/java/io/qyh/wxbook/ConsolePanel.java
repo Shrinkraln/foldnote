@@ -48,7 +48,7 @@ final class ConsolePanel {
             else a.sc.smoothScrollTo(0,0);
         });
         title.addView(home,new LinearLayout.LayoutParams(a.dp(33),a.dp(33)));a.gap(title,10);
-        TextView name=a.text("shouzhi",18,INK,true);title.addView(name);a.gap(title,7);
+        TextView name=a.text("foldnote",18,INK,true);title.addView(name);a.gap(title,7);
         TextView version=a.text("v"+Terminal.VERSION,11,SUB,false);version.setMaxLines(1);
         version.setEllipsize(TextUtils.TruncateAt.END);a.flex(title,version);
         LinearLayout state=a.line();a.pad(state,11,7,6,7);state.setMinimumHeight(a.dp(36));

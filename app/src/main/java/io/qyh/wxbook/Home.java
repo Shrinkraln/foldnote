@@ -24,7 +24,8 @@ import static io.qyh.wxbook.Ledger.*;
 public final class Home extends Activity {
     static final int INK=0xffecf1f7,SUB=0xff9aaabd,SEA=0xff69e8ba,PALE=0xff183934,
         DARK=0xff142c31,GOLD=0xffffc575,WHITE=0xff161f2b,BG=0xff0c121c,RED=0xffff9489,
-        BLUE=0xff8dcaff,LINE=0xff263342,BLACK=0xff082117,TERM=4;
+        BLUE=0xff8dcaff,LINE=0xff263342,BLACK=0xff082117,TERM=4,WORK=5;
+    final DayPanel days=new DayPanel(this);
     final LedgerPanel ledger=new LedgerPanel(this);
     static final ExecutorService work=Executors.newSingleThreadExecutor();
     int tab=TERM,offset=0,visible=40;
@@ -34,7 +35,7 @@ public final class Home extends Activity {
     final BroadcastReceiver updated=new BroadcastReceiver(){public void onReceive(Context c,Intent i){if(active)panel.refresh();}};
     @Override public void onCreate(Bundle state){
         super.onCreate(state);pref=Prefs.of(this);book=Book.get(this);panel=new DeskPanel(this);
-        if(state!=null){tab=state.getInt("tab",TERM);offset=state.getInt("offset");month=state.getBoolean("month");ledger.kind=state.getInt("filter",-1);ledger.category=state.getInt("category",-1);}
+        if(state!=null){days.restore(state);tab=state.getInt("tab",TERM);offset=state.getInt("offset");month=state.getBoolean("month");ledger.kind=state.getInt("filter",-1);ledger.category=state.getInt("category",-1);}
         LinearLayout root=col();root.setBackgroundColor(BG);root.setFocusableInTouchMode(true);root.requestFocus();
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,i)->{
             android.graphics.Insets b=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
@@ -61,7 +62,7 @@ public final class Home extends Activity {
         else registerReceiver(updated,new IntentFilter(Prefs.UPDATE));
         callback(getIntent());
     }
-    @Override public void onSaveInstanceState(Bundle s){super.onSaveInstanceState(s);s.putInt("tab",tab);s.putInt("offset",offset);s.putBoolean("month",month);s.putInt("filter",ledger.kind);s.putInt("category",ledger.category);}
+    @Override public void onSaveInstanceState(Bundle s){super.onSaveInstanceState(s);days.save(s);s.putInt("tab",tab);s.putInt("offset",offset);s.putBoolean("month",month);s.putInt("filter",ledger.kind);s.putInt("category",ledger.category);}
     @Override protected void onDestroy(){if(panel.login!=null)panel.login.cancel();unregisterReceiver(updated);super.onDestroy();}
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);callback(i);}
     @Override public void onResume(){super.onResume();active=true;panel.refresh();if(panel.login!=null)panel.login.resume();Timer.arm(this);}
@@ -70,7 +71,7 @@ public final class Home extends Activity {
         super.onRequestPermissionsResult(request,names,grants);
         if(request==73){
             if(grants.length>0&&grants[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)panel.launch();
-            else confirm("通知未允许","微信助手在后台运行时，状态通知可能被隐藏。仍可从小记中暂停。是否继续运行？","启动",panel::launch);
+            else confirm("通知未允许","微信助手在后台运行时，状态通知可能被隐藏。仍可从折页中暂停。是否继续运行？","启动",panel::launch);
         }
     }
     void callback(Intent intent){
@@ -86,7 +87,7 @@ public final class Home extends Activity {
                     info("分享权限不足","请使用「导入微信账单」从系统文件选择器选取原始表格。");return;
                 }
                 readSheet(stream);
-            }catch(RuntimeException ex){info("无法打开分享文件","请在小记内选择微信导出的 XLSX 账单。");}
+            }catch(RuntimeException ex){info("无法打开分享文件","请在折页内选择微信导出的 XLSX 账单。");}
             return;
         }
         Uri u=intent.getData();if(u==null||!"msauth".equals(u.getScheme()))return;
@@ -141,7 +142,7 @@ public final class Home extends Activity {
             String result;
             try{result=t.run();}catch(Exception ex){result=Outlook.reason(ex);}
             final String msg=result;
-            runOnUiThread(()->{if(isDestroyed())return;busy=false;progress.setVisibility(View.INVISIBLE);render(true);if(msg!=null)info("收支小记",msg);});
+            runOnUiThread(()->{if(isDestroyed())return;busy=false;progress.setVisibility(View.INVISIBLE);render(true);if(msg!=null)info("折页",msg);});
         });
     }
     // Dismiss the keyboard before removing the editor from the window.
@@ -156,9 +157,9 @@ public final class Home extends Activity {
         tab=n;render(false);
     }
     void navigation(){
-        String[] labels={"概览","流水","自动化","助手","终端"};
-        String[] icons={"pie","ledger","sliders","bot","terminal"};
-        for(int n:new int[]{TERM,0,1,2,3}){
+        String[] labels={"概览","流水","自动化","助手","终端","工作台"};
+        String[] icons={"pie","ledger","sliders","bot","terminal","calendar"};
+        for(int n:new int[]{TERM,WORK,0,1,2,3}){
             boolean selected=n==tab;
             LinearLayout link=col();link.setGravity(Gravity.CENTER);pad(link,0,7,0,4);
             int tint=selected?SEA:SUB;
@@ -175,9 +176,10 @@ public final class Home extends Activity {
     void heading(){
         LinearLayout row=line();pad(row,17,2,14,4);head.addView(row);row.setMinimumHeight(dp(51));
         row.addView(text("~/",17,SEA,true));gap(row,6);
-        String[] names={"概览","流水","自动化","助手"};
+        String[] names={"概览","流水","自动化","助手","终端","工作台"};
         TextView title=label(names[tab],19,INK,true);flex(row,title);
-        if(tab<2){
+        if(tab==WORK)days.header(row);
+        else if(tab<2){
             if(tab==1)row.addView(Ui.action(this,"search",SUB,20,"查找流水",ledger::search));
             TextView add=button("+ 手记",SEA,PALE,()->edit(null));
             add.setMinHeight(dp(38));add.setTextSize(13);pad(add,12,5,12,5);row.addView(add);
@@ -193,7 +195,8 @@ public final class Home extends Activity {
         navigation();
         if(tab==TERM){panel.terminal.show();return;}
         heading();
-        if(tab==2)settings();
+        if(tab==WORK)days.show();
+        else if(tab==2)settings();
         else if(tab==3)panel.show();
         else ledger.show();
         final int screen=tab;
@@ -290,6 +293,7 @@ public final class Home extends Activity {
         if(row!=null)memo.setText(row.memo);
         l.addView(memo);small(l,"备注会保存在本机。ls .v 可查，邮件不含备注。");
         LocalDateTime[] chosen={local(row==null?System.currentTimeMillis():row.at)};
+        if(row==null&&tab==WORK)chosen[0]=days.selected().atTime(chosen[0].toLocalTime());
         LinearLayout dates=line();gap(l,8);l.addView(dates);
         TextView d=light("",()->{}),t=light("",()->{});
         flex(dates,d);gap(dates,5);flex(dates,t);
@@ -316,7 +320,8 @@ public final class Home extends Activity {
                 int cat=Types.ids(kind)[category.getSelectedItemPosition()];
                 Row out=new Row(row==null?"m"+UUID.randomUUID():row.id,at,amount,kind,cat,row==null?"m":row.src,memo.getText().toString().trim(),true);
                 book.put(out);a.dismiss();
-                if(row==null){ledger.reset();month=true;offset=(int)java.time.temporal.ChronoUnit.MONTHS.between(YearMonth.now(Z),YearMonth.from(local(at)));}
+                if(tab==WORK)days.select(local(at).toLocalDate());
+                else if(row==null){ledger.reset();month=true;offset=(int)java.time.temporal.ChronoUnit.MONTHS.between(YearMonth.now(Z),YearMonth.from(local(at)));}
                 render(false);toast("已保存");
             }catch(Exception e){input.setError("请输入正确的正数金额，精确到分");}
         });
@@ -327,7 +332,7 @@ public final class Home extends Activity {
         section(a,"微信通知预记");
         String state=!cap?"未开启":!allowed?"等待系统授权":Payments.running?"监听已连接":"等待系统连接";
         a.addView(text(state,14,cap&&allowed&&Payments.running?SEA:cap?GOLD:SUB,true));
-        small(a,"系统的通知使用权涵盖其他应用。小记按应用包名过滤，只处理微信中带支付标识的通知，不保存通知原文。");
+        small(a,"系统的通知使用权涵盖其他应用。折页按应用包名过滤，只处理微信中带支付标识的通知，不保存通知原文。");
         long t=pref.getLong("lastSignal",0);
         if(t>0)small(a,"最近提醒  "+date(t,"MM/dd HH:mm")+(pref.getBoolean("lastOk",false)?" · 已识别":" · 金额或方向不清"));
         else small(a,"还没有收到可用的支付提醒。只有标题或没有通知时可能漏记。");
@@ -357,7 +362,7 @@ public final class Home extends Activity {
             mail.addView(primary(pref.getBoolean("tested",false)?"发送测试邮件":"发送测试并启用",()->{
                 boolean first=!pref.getBoolean("tested",false);
                 confirm("发送到本人的 Outlook？","测试邮件不含账目。"+(first?"微软接受请求后，将启用每周日 22:00 的周报和每月 1 日 08:00 的月报。":""),"确认",()->task(()->{
-                    Outlook.send(this,"收支小记｜投递测试","这是来自本机的连接测试，不含收支明细。\n请核对邮件是否送达。",false);
+                    Outlook.send(this,"折页｜投递测试","这是来自本机的连接测试，不含收支明细。\n请核对邮件是否送达。",false);
                     pref.edit().putBoolean("tested",true).commit();if(first)Timer.enable(this,true);
                     return "微软已接受测试邮件，请在 Outlook 核对收件箱和垃圾邮件。"+(first?"自动寄送已开启。":"");
                 }));
@@ -390,7 +395,7 @@ public final class Home extends Activity {
     }
     void access(){
         try{startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}
-        catch(Exception e){info("通知使用权","请在系统设置搜索「通知使用权」，选择收支小记。");}
+        catch(Exception e){info("通知使用权","请在系统设置搜索「通知使用权」，选择折页。");}
     }
     void copy(String value){getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("App",value));toast("已复制");}
     void guide(){
@@ -399,7 +404,7 @@ public final class Home extends Activity {
         String how="1. 在 Microsoft Entra 的「应用注册」新建应用，账号类型须支持个人 Microsoft 账户。需有注册应用权限。\n\n"+
             "2. 身份验证 → 添加平台 → Android。包名和签名如下，可点按复制。\n\n"+
             "3. API 权限 → Microsoft Graph → 委托的权限，添加 User.Read 和 Mail.Send。登录时同时请求 offline_access，无需任何客户端密码。\n\n"+
-            "4. 复制概述页的应用程序（客户端）ID，回到小记连接 Outlook，只使用原来的个人邮箱。";
+            "4. 复制概述页的应用程序（客户端）ID，回到折页连接 Outlook，只使用原来的个人邮箱。";
         LinearLayout l=col();pad(l,22,8,22,12);l.addView(text(how,14,INK,false));gap(l,10);
         l.addView(light(getPackageName(),()->copy(getPackageName())));gap(l,6);
         l.addView(light(signature,()->copy(signature)));

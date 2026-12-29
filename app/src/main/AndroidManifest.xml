@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.qyh.wxbook" android:versionCode="9" android:versionName="1.8">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.qyh.wxbook" android:versionCode="10" android:versionName="1.9">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <application android:label="收支小记" android:theme="@style/App" android:icon="@drawable/mark"
+    <application android:label="折页" android:theme="@style/App" android:icon="@drawable/mark"
         android:allowBackup="false" android:fullBackupContent="false" android:usesCleartextTraffic="false"
         android:supportsRtl="true">
         <activity android:name=".Home" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
@@ -26,7 +26,7 @@
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>
             </intent-filter>
         </activity>
-        <service android:name=".Payments" android:exported="false" android:label="收支小记 · 微信支付通知" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+        <service android:name=".Payments" android:exported="false" android:label="折页 · 微信支付通知" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
         </service>
         <service android:name=".BotService" android:exported="false" android:foregroundServiceType="specialUse">
