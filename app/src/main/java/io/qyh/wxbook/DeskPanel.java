@@ -48,7 +48,12 @@ final class DeskPanel {
         a.gap(energy,6);
         a.small(energy,current.description);
         if(current!=Pace.Mode.LIVE)a.small(energy,Pace.IDLE);
+        if(current==Pace.Mode.ECO)a.small(energy,Pace.SAVER);
         a.small(energy,"支付预记和邮件独立运行。");
+        QuietHours hours=Prefs.quiet(p);
+        a.gap(energy,6);
+        String range=hours.enabled()?hours.label()+(current==Pace.Mode.ECO?"":" · 暂停"):"关闭";
+        energy.addView(a.light("power quiet   "+range,()->editQuiet(hours)));
         if(running&&paired&&current!=Pace.Mode.LIVE)quick(energy,"power now","加速 2 分钟");
         quick(energy,"power .v","收信统计与等待");
         LinearLayout box=a.card(WHITE);a.section(box,"快捷查询");
@@ -86,6 +91,29 @@ final class DeskPanel {
         a.flex(row,cmd);row.addView(a.text(label,13,SUB,false));
         row.setMinimumHeight(a.dp(44));row.setFocusable(true);
         row.setOnClickListener(v->request(command,false));
+    }
+    private void editQuiet(QuietHours hours){
+        AlertDialog.Builder dialog=new AlertDialog.Builder(a).setTitle("定时停收 · 北京时间")
+            .setMessage((hours.enabled()?hours.label():"当前关闭")+"\n仅在 eco 已配对且锁屏或息屏时暂停新收信，解锁即恢复。"+
+                "停收期间超过 10 分钟的指令不会执行。可跨午夜。")
+            .setNegativeButton("取消",null).setPositiveButton("设置时段",(d,w)->pickQuiet(hours,-1));
+        if(hours.enabled())dialog.setNeutralButton("关闭时段",(d,w)->storeQuiet(QuietHours.OFF));
+        dialog.show();
+    }
+    private void pickQuiet(QuietHours hours,int start){
+        boolean first=start<0;
+        int time=first?(hours.enabled()?hours.start:23*60):(hours.enabled()?hours.end:7*60);
+        TimePickerDialog dialog=new TimePickerDialog(a,(picker,h,m)->{
+            int value=h*60+m;
+            if(first)pickQuiet(hours,value);
+            else if(start==value)a.toast("开始和结束不能相同，原设置已保留");
+            else storeQuiet(QuietHours.of(start,value));
+        },time/60,time%60,true);
+        dialog.setTitle((first?"开始停收":"恢复收信")+" · 北京时间");
+        dialog.show();
+    }
+    private void storeQuiet(QuietHours hours){
+        a.task(()->Prefs.saveQuiet(p,hours)?null:"无法保存停收时段");
     }
     void chooseKind(){
         String[] options=new String[4];

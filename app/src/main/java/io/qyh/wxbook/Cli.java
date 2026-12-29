@@ -14,6 +14,7 @@ final class Cli {
     int kind=-1,cat=-1,limit=5;
     long at,amount,from=0,to=Long.MAX_VALUE;
     boolean direct,verbose;
+    QuietHours quiet; // null reads the current schedule, OFF explicitly disables it
     String memo="",title="",help="";
     private Cli(Op op){this.op=op;}
     static class Bad extends IllegalArgumentException{Bad(String why){super(why);}}
@@ -102,6 +103,15 @@ final class Cli {
             Cli r=new Cli(Op.SESSION);r.title=head+(t.isEmpty()?"":" .c");return r;
         }
         if(head.equals("power")){
+            if(!t.isEmpty()&&"quiet".equalsIgnoreCase(t.get(0))){
+                Cli r=new Cli(Op.POWER);r.title="quiet";
+                if(t.size()==1)return r;
+                if(t.size()==2&&"off".equalsIgnoreCase(t.get(1))){r.quiet=QuietHours.OFF;return r;}
+                if(t.size()!=3)throw new Bad(QuietHours.USAGE);
+                r.quiet=QuietHours.of(QuietHours.minute(t.get(1)),QuietHours.minute(t.get(2)));
+                if(!r.quiet.enabled())throw new Bad(QuietHours.USAGE+"\n# 请输入两个不同的 24 小时时刻，例如 2300 0700");
+                return r;
+            }
             if(t.size()>1||(!t.isEmpty()&&!t.get(0).toLowerCase(Locale.ROOT).matches("eco|live|sleep|now|[.]v")))
                 throw new Bad(Pace.USAGE);
             Cli r=new Cli(Op.POWER);r.title=t.isEmpty()?"":t.get(0).toLowerCase(Locale.ROOT);return r;

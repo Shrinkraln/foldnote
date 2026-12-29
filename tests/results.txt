@@ -1,15 +1,16 @@
 PASS: 41 assertions.
 CLI PASS: 175 assertions.
-CONSOLE + POWER PASS: 252 assertions.
+SIMULATED 8h screen off 23:00-07:00 +08, 35s empty: eco=89, eco with battery saver=65, eco with quiet window=0 request starts. Not a battery measurement.
+CONSOLE + POWER PASS: 300 assertions.
 SIMULATED 1h, 35s per empty response, no messages: screen off eco=14, screen off sleep=0, unlocked live=103, unlocked eco/sleep=75 request starts. Not a battery measurement.
 SIMULATED 8h, 35s per empty response, no messages: screen off eco=89, screen off sleep=0, unlocked live=823, unlocked eco/sleep=579 request starts. Not a battery measurement.
 SIMULATED 24h, 35s per empty response, no messages: screen off eco=261, screen off sleep=0, unlocked live=2469, unlocked eco/sleep=1731 request starts. Not a battery measurement.
-INSTRUMENTATION_RESULT: seed=PASS 1.4, schema=3
+INSTRUMENTATION_RESULT: seed=PASS 1.5, schema=3
 INSTRUMENTATION_CODE: -1
-INSTRUMENTATION_RESULT: migration=PASS 4735 cents preserved, v1.4 sleep mode preserved
-INSTRUMENTATION_RESULT: passed=PASS 152
+INSTRUMENTATION_RESULT: migration=PASS 4735 cents preserved, legacy sleep mode preserved
+INSTRUMENTATION_RESULT: passed=PASS 164
 INSTRUMENTATION_CODE: -1
-INSTRUMENTATION_RESULT: terminal=PASS 19
+INSTRUMENTATION_RESULT: terminal=PASS 23
 INSTRUMENTATION_CODE: -1
 INSTRUMENTATION_STATUS: offline=waiting-for-reconnect
 INSTRUMENTATION_STATUS_CODE: 1
@@ -19,17 +20,27 @@ INSTRUMENTATION_STATUS: display=turn-on
 INSTRUMENTATION_STATUS_CODE: 2
 INSTRUMENTATION_STATUS: display=unlock
 INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: display=saver-dark
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: display=saver-on
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: display=saver-off
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: display=saver-wake
+INSTRUMENTATION_STATUS_CODE: 2
 INSTRUMENTATION_RESULT: expiry=PASS unpaired service stopped while offline, no network calls
 INSTRUMENTATION_RESULT: graph=PASS mock OAuth, refresh, self-only summary, week/month, no duplicate
 INSTRUMENTATION_RESULT: keyguard=PASS lit lock screen received no new polls, boost blocked
 INSTRUMENTATION_RESULT: offline=PASS no polls when offline, resumed on system callback
 INSTRUMENTATION_RESULT: quick=PASS terminal and ongoing notification, no restart or mode change
+INSTRUMENTATION_RESULT: quiet=PASS eco blocked when dark and on keyguard, unlock resumed the same session
+INSTRUMENTATION_RESULT: saver=PASS Android battery saver off/on/off recalculated idle wait, same worker
 INSTRUMENTATION_RESULT: screen=PASS real emulator screen cycle, no requests during sleep, automatic resume
 INSTRUMENTATION_RESULT: transport=PASS. All HTTP responses from local fixtures. No socket or real account.
 INSTRUMENTATION_RESULT: weixin=PASS QR + validation, 1 pair, 1 CLI entry, 4 replies, no outsider or group, replay, pause
 INSTRUMENTATION_CODE: -1
-Android 9 x86 emulator, release app 1.4 -> 1.5. Screen and connectivity toggled on this emulator with HTTP fixtures. No real accounts or physical battery measurements.
-Same signing certificate and requested permissions as 1.4.
+Android 9 x86 emulator, release app 1.5 -> 1.6. Screen and connectivity toggled on this emulator with HTTP fixtures. No real accounts or physical battery measurements.
+Same signing certificate and requested permissions as 1.5.
 Clean rebuild: all 6 payload files byte-identical to signed APK (excluding META-INF signatures).
 Verifies
 Verified using v1 scheme (JAR signing): false
@@ -48,32 +59,4 @@ Signer #1 key size (bits): 3072
 Signer #1 public key SHA-256 digest: e5edb4b7ff6f953d6f83683bc686510bf74cce44cbbaabe475616feffa4fc64e
 Signer #1 public key SHA-1 digest: 1de767e6f52299dd6711be23ef990a4173d3f2ee
 Signer #1 public key MD5 digest: 43f87b74db34e436310445ab5ed4a2cc
-
-Side-by-side simulation of 1.4 and 1.5, 35s per empty response, no messages.
-Open = unlocked. Locked = continuously lit keyguard. Off = screen off.
-Alerts = otherwise off, lit but locked for 5s every 300s starting after 60s.
-Numbers are requests started (1.4 -> 1.5), not measured battery usage.
-1h   open  LIVE  103 -> 103
-1h   open   ECO  103 -> 75
-1h   open SLEEP  103 -> 75
-1h    off  LIVE  103 -> 103
-1h    off   ECO  14 -> 14
-1h    off SLEEP  0 -> 0
-1h locked  LIVE  103 -> 103
-1h locked   ECO  103 -> 14
-1h locked SLEEP  103 -> 0
-1h alerts  LIVE  103 -> 103
-1h alerts   ECO  36 -> 14
-1h alerts SLEEP  12 -> 0
-8h   open  LIVE  823 -> 823
-8h   open   ECO  823 -> 579
-8h   open SLEEP  823 -> 579
-8h    off  LIVE  823 -> 823
-8h    off   ECO  89 -> 89
-8h    off SLEEP  0 -> 0
-8h locked  LIVE  823 -> 823
-8h locked   ECO  823 -> 89
-8h locked SLEEP  823 -> 0
-8h alerts  LIVE  823 -> 823
-8h alerts   ECO  288 -> 89
-8h alerts SLEEP  96 -> 0
+Default source build without an Outlook address digest compiled separately. The personalized digest is absent from that APK.

@@ -10,7 +10,7 @@ public final class Timer extends BroadcastReceiver {
     private static long armedAt=Long.MIN_VALUE;
     static boolean enabled(Context c){
         SharedPreferences s=Prefs.of(c);
-        return s.getBoolean("auto",false)&&s.getBoolean("tested",false)&&s.contains("refresh")&&!s.getBoolean("authInvalid",false);
+        return Outlook.configured()&&s.getBoolean("auto",false)&&s.getBoolean("tested",false)&&s.contains("refresh")&&!s.getBoolean("authInvalid",false);
     }
     static String field(boolean m){return m?"nextM":"nextW";}
     static synchronized void enable(Context c,boolean on){

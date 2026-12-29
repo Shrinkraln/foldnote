@@ -11,6 +11,16 @@ import java.util.Base64;
 final class Prefs {
     static final String UPDATE="io.qyh.wxbook.REFRESH",ALIAS="wxbook1";
     static SharedPreferences of(Context c){return c.getSharedPreferences("private",Context.MODE_PRIVATE);}
+    static QuietHours quiet(SharedPreferences p){
+        return QuietHours.read(p.getInt(QuietHours.KEY,-1));
+    }
+    static boolean saveQuiet(SharedPreferences p,QuietHours hours){
+        if(quiet(p).value()==hours.value())return true;
+        SharedPreferences.Editor edit=p.edit();
+        if(hours.enabled())edit.putInt(QuietHours.KEY,hours.value());
+        else edit.remove(QuietHours.KEY);
+        return edit.commit();
+    }
     static Pace.Mode mode(SharedPreferences p){
         if(p.contains(Pace.KEY))return Pace.Mode.from(p.getString(Pace.KEY,"eco"));
         return p.getBoolean(Pace.LEGACY,true)?Pace.Mode.ECO:Pace.Mode.LIVE;

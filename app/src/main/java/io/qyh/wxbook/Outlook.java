@@ -17,7 +17,8 @@ final class Outlook {
     static final String GRAPH="https://graph.microsoft.com/v1.0/me";
     static final String SCOPE="offline_access https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.Send";
     // Local binding to the requested primary Outlook address. No plaintext email is embedded.
-    private static final String TARGET="0ffaa10a7bef5ee947409b08b7a06188db53eaa5062723726582d45f4486cc10";
+    static final String UNSET="此构建未配置本人邮箱，Outlook 自寄已关闭。";
+    static boolean configured(){return !OutlookTarget.DIGEST.isEmpty();}
     static final class Problem extends Exception{
         final boolean retry,unknown;
         Problem(String reason,boolean retry,boolean unknown){super(reason);this.retry=retry;this.unknown=unknown;}
@@ -37,6 +38,7 @@ final class Outlook {
         return s.toString();
     }
     static Uri start(Context c,String id)throws Exception{
+        if(!configured())throw new Problem(UNSET);
         if(!id.matches("(?i)[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}"))throw new Problem("请粘贴完整的应用程序（客户端）ID");
         String state=random(),verifier=random();
         String challenge=b64(MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)));
@@ -64,7 +66,7 @@ final class Outlook {
         if(!p.edit().putString("client",id).putString("account",address).putString("refresh",Prefs.wrap(tokens.getString("refresh_token")))
             .remove("authInvalid").remove("issue").commit())throw new Problem("保存失败，请检查存储空间");
     }
-    static boolean isOwner(String address){return TARGET.equals(Ledger.hash(address.trim().toLowerCase(Locale.ROOT)));}
+    static boolean isOwner(String address){return configured()&&OutlookTarget.DIGEST.equals(Ledger.hash(address.trim().toLowerCase(Locale.ROOT)));}
     static String verify(String access)throws Exception{
         JSONObject who=http(GRAPH+"?$select=mail,userPrincipalName",null,access);
         String mail=who.isNull("mail")?"":who.optString("mail","").trim().toLowerCase(Locale.ROOT);
@@ -110,7 +112,9 @@ final class Outlook {
     static synchronized void send(Context c,String subject,String report,boolean auto)throws Exception{
         SharedPreferences p=Prefs.of(c);
         if(auto&&!Timer.enabled(c))throw new Problem("自动寄送已关闭");
+        if(!configured())throw new Problem(UNSET);
         if(!p.contains("refresh"))throw new Problem("请先登录 Outlook");
+        if(!isOwner(p.getString("account","")))throw new Problem("授权邮箱与当前构建不符，请重新授权");
         String token=Prefs.open(p.getString("refresh",""));
         JSONObject t=http(LOGIN+"token",form("client_id",p.getString("client",""),"refresh_token",token,"grant_type","refresh_token","scope",SCOPE),null);
         if(t.has("refresh_token")&&!p.edit().putString("refresh",Prefs.wrap(t.getString("refresh_token"))).commit())throw new Problem("本机未能保存新授权");

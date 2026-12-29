@@ -11,12 +11,12 @@ public class UpgradeSeed extends Instrumentation {
     try{
       Context ctx=getTargetContext();
       String version=ctx.getPackageManager().getPackageInfo(ctx.getPackageName(),0).versionName;
-      if(!("1.0".equals(version)||"1.3".equals(version)||"1.4".equals(version))
+      if(!("1.0".equals(version)||"1.3".equals(version)||"1.4".equals(version)||"1.5".equals(version))
            ||Prefs.of(ctx).contains("refresh")||Prefs.of(ctx).contains("wxAuth")||!android.os.Build.FINGERPRINT.contains("generic"))throw new IllegalStateException();
       Book b=Book.get(ctx);
       b.put(new Row("simulator_only_100",1609459200000L,4735,OUT,9,"m"));
       if("1.3".equals(version))Prefs.of(ctx).edit().putBoolean("wxEconomy",false).commit();
-      if("1.4".equals(version))Prefs.of(ctx).edit().putString("wxPollMode","sleep").commit();
+      if("1.4".equals(version)||"1.5".equals(version))Prefs.of(ctx).edit().putString("wxPollMode","sleep").commit();
       out.putString("seed","PASS "+version+", schema="+b.getReadableDatabase().getVersion());finish(Activity.RESULT_OK,out);
     }catch(Throwable e){out.putString("error",android.util.Log.getStackTraceString(e));finish(Activity.RESULT_CANCELED,out);}
   }

@@ -71,7 +71,8 @@ final class ConsoleSession {
             if(kind!=-1)return Collections.singletonList(Types.ACTION[kind]);
             options.addAll(Arrays.asList(WORDS));
         }else if(t.length==2&&head.matches("help|man"))options.addAll(Arrays.asList(WORDS));
-        else if(t.length==2&&head.equals("power"))options.addAll(Arrays.asList("eco","sleep","live","now",".v"));
+        else if(t.length==2&&head.equals("power"))options.addAll(Arrays.asList("eco","sleep","live","now","quiet",".v"));
+        else if(t.length==3&&head.equals("power")&&t[1].equals("quiet"))options.add("off");
         else if((t.length==2&&head.matches("cat|cats"))||(head.matches("ls|sum")&&t[t.length-2].matches("[.。．]k")))
             options.addAll(Arrays.asList(Types.ACTION));
         else if((t.length==2&&kind!=-1)||(head.matches("ls|sum")&&t[t.length-2].matches("[.。．]c"))){

@@ -234,6 +234,7 @@ public final class Home extends Activity {
     void preview(Period p,Summary summary){
         String data=summary.detail(p,System.currentTimeMillis());
         AlertDialog.Builder d=new AlertDialog.Builder(this).setTitle("微信收支"+p.title()).setMessage(data).setNegativeButton("关闭",null);
+        if(!Outlook.configured()){d.setNeutralButton("自寄说明",(v,w)->info("Outlook",Outlook.UNSET));d.show();return;}
         if(pref.contains("refresh"))d.setPositiveButton("寄给自己",(v,w)->confirm("确认提交到本人 Outlook？","只发送以上汇总，不附逐笔明细。","确认发送",()->task(()->{
             Outlook.send(this,"微信收支"+p.title()+"｜"+date(p.from,"yyyy-MM-dd")+" · 手动汇总",data,false);return "Microsoft 已接受邮件，请在 Outlook 中核对。";
         })));
@@ -378,12 +379,13 @@ public final class Home extends Activity {
         if(bound)mail.addView(text(pref.getString("account",""),15,SEA,true));
         small(mail,"仅发到原 Outlook 本人邮箱。微软登录授权包含核对本人、代发邮件和离线续期，不读取收件箱。");
         gap(mail,8);
-        if(!bound||bad){
+        if(!Outlook.configured())small(mail,Outlook.UNSET);
+        else if(!bound||bad){
             mail.addView(primary(bad?"重新授权":"连接 Outlook",this::login));
             mail.addView(button("首次注册指南与签名",SEA,WHITE,this::guide));
             small(mail,"暂不能注册时，可从报告预览点「手动发信」，由手机 Outlook 打开写信页。");
         }
-        if(bound&&!bad){
+        if(Outlook.configured()&&bound&&!bad){
             mail.addView(primary(pref.getBoolean("tested",false)?"发送测试邮件":"发送测试并启用",()->{
                 boolean first=!pref.getBoolean("tested",false);
                 confirm("发送到本人的 Outlook？","测试邮件不含账目。"+(first?"微软接受请求后，将启用每周日 22:00 的周报和每月 1 日 08:00 的月报。":""),"确认",()->task(()->{
@@ -407,7 +409,7 @@ public final class Home extends Activity {
         for(String k:new String[]{"lastMail","issue","uncertain"})if(pref.contains(k))
             schedule.addView(text(pref.getString(k,""),13,k.equals("lastMail")?SEA:RED,false));
         small(schedule,"按北京时间统计。系统省电或离线可能延迟，网络恢复后会尝试补发。没有可统计记录时会说明数据不足。");
-        if(bound&&pref.getBoolean("tested",false)&&!bad){
+        if(Outlook.configured()&&bound&&pref.getBoolean("tested",false)&&!bad){
             gap(schedule,8);schedule.addView(light(enabled?"暂停自动寄送":"恢复自动寄送",()->{Timer.enable(this,!enabled);render(true);}));
         }
         LinearLayout file=card(WHITE);section(file,"账单与隐私");

@@ -53,6 +53,12 @@ public final class ConsoleUi extends Instrumentation {
             dispatch("man power");
             check(shell.log.screen.getLast().out.contains("now"),"power manual");
             dispatch("history .c");
+            runOnMainSync(()->{shell.fill("power qu",false);shell.complete();});
+            check(ui.panel.editor.getText().toString().equals("power quiet "),"quiet completion");
+            dispatch("power quiet 2300 0700");
+            check(Prefs.quiet(p).label().equals("23:00–07:00")&&!BotService.running,"quiet setup");
+            dispatch("power quiet off");
+            check(!Prefs.quiet(p).enabled()&&shell.log.history.isEmpty(),"quiet cancel and history");
             dispatch("power sleep");
             check(Prefs.mode(p)==Pace.Mode.SLEEP,"sleep");
             dispatch("power 。v");
@@ -78,6 +84,9 @@ public final class ConsoleUi extends Instrumentation {
             check(shell.log.screen.isEmpty()&&shell.log.history.isEmpty(),"purge history");
             dispatch("ls d .v");check(shell.log.screen.getLast().out.contains("0 rows"),"no actual entries");
             runOnMainSync(()->ui.go(3));waitForIdleSync();shot("modes");
+            java.util.ArrayList<android.view.View> matches=new java.util.ArrayList<>();
+            runOnMainSync(()->ui.body.findViewsWithText(matches,"power quiet",android.view.View.FIND_VIEWS_WITH_TEXT));
+            check(matches.size()==1&&matches.get(0).isClickable(),"schedule button");
             runOnMainSync(()->ui.go(Home.TERM));waitForIdleSync();
             check(ui.panel.editor!=null&&shell.log.screen.size()==1,"restore");
             runOnMainSync(()->ui.finish());

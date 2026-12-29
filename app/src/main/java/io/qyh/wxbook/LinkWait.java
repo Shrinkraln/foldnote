@@ -27,7 +27,7 @@ final class LinkWait {
         }
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener mode=(prefs,key)->{
-        if(Pace.KEY.equals(key)||BotService.OWNER.equals(key)||"wxUntil".equals(key))signal();
+        if(Pace.KEY.equals(key)||QuietHours.KEY.equals(key)||BotService.OWNER.equals(key)||"wxUntil".equals(key))signal();
     };
     LinkWait(Context context){
         this.context=context;
@@ -40,6 +40,8 @@ final class LinkWait {
         try{net.registerDefaultNetworkCallback(changes);monitor=true;}catch(RuntimeException ignored){}
         IntentFilter f=new IntentFilter(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_USER_PRESENT);
+        f.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
+        f.addAction(Intent.ACTION_TIME_CHANGED);f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         try{
             if(Build.VERSION.SDK_INT>=33)context.registerReceiver(display,f,Context.RECEIVER_NOT_EXPORTED);
             else context.registerReceiver(display,f);
@@ -65,14 +67,23 @@ final class LinkWait {
         if(!monitor)return true; // Without callback delivery, use bounded failure backoff.
         try{return net.getActiveNetwork()!=null;}catch(RuntimeException ignored){return true;}
     }
+    // Keep wall-clock scheduling separate from monotonic backoff. Re-evaluate
+    // both on every event, including a time correction, without scheduling alarms.
+    private long delay(Pace policy,long now,boolean paired,Pace.Mode mode){
+        boolean saver=paired&&mode==Pace.Mode.ECO&&!screen.open()&&power.isPowerSaveMode();
+        return policy.remaining(now,mode,paired,screen,saver);
+    }
     // Check the current screen again after notification work, right at dispatch.
     synchronized boolean begin(Pace policy,PollStats stats){
         if(closed)return false;
         long now=SystemClock.elapsedRealtime();
         syncScreen(now);
         boolean paired=p.contains(BotService.OWNER);
-        if(!paired&&p.getLong("wxUntil",0)<=System.currentTimeMillis())return false;
-        if(policy.remaining(now,Prefs.mode(p),paired,screen)>0)return false;
+        long wall=System.currentTimeMillis();
+        if(!paired&&p.getLong("wxUntil",0)<=wall)return false;
+        Pace.Mode current=Prefs.mode(p);
+        if(Prefs.quiet(p).remaining(wall,current,paired,screen)>0||
+            delay(policy,now,paired,current)>0||!connected())return false;
         stats.poll(screen.state);
         return true;
     }
@@ -80,21 +91,24 @@ final class LinkWait {
         boolean reported=false;
         while(!closed){
             boolean paired=p.contains(BotService.OWNER);
-            long left=paired?Pace.FOREVER:p.getLong("wxUntil",0)-System.currentTimeMillis();
+            long wall=System.currentTimeMillis();
+            long left=paired?Pace.FOREVER:p.getLong("wxUntil",0)-wall;
             if(left<=0)return false;
             long now=SystemClock.elapsedRealtime();
             syncScreen(now);
-            long gap=policy.remaining(now,Prefs.mode(p),paired,screen);
+            Pace.Mode current=Prefs.mode(p);
+            long quiet=Prefs.quiet(p).remaining(wall,current,paired,screen);
+            long gap=quiet>0?quiet:delay(policy,now,paired,current);
             if(!connected()){
                 stats.mark("offline",now,Pace.FOREVER);
                 if(!reported){offline.run();reported=true;}
                 gap=Pace.FOREVER;
             }else if(gap==0)return true;
-            else if(gap==Pace.FOREVER){
-                stats.mark("sleep",now,gap);
+            else if(quiet>0||gap==Pace.FOREVER){
+                stats.mark(quiet>0?"quiet":"sleep",now,gap);
                 // A lost unlock broadcast must not leave a lit phone waiting forever.
                 // This fallback only checks local state. A dark phone waits for events.
-                if(!receiver||screen.state==Pace.Screen.State.LOCKED)gap=30000;
+                if(!receiver||screen.state==Pace.Screen.State.LOCKED)gap=Math.min(gap,30000);
             }else stats.mark(policy.failures>0?"retry":"waiting",now,gap);
             long delay=Math.min(gap,left);
             if(delay==Pace.FOREVER)wait();else wait(delay);

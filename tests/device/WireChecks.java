@@ -20,13 +20,13 @@ import static io.qyh.wxbook.Ledger.*;
  * Do not build the instrumentation classes into an application.
  */
 public class WireChecks extends Instrumentation {
-    int count;boolean offline,screen;
+    int count;boolean offline,screen,saver;
     static final String SENDER="sim-owner", ID="sim-bot";
     volatile String owner,phrase,fail;
     volatile int inbox,submitted,opened,closed;
     final List<String> replies=new CopyOnWriteArrayList<>(),mails=new CopyOnWriteArrayList<>();
     public void onCreate(Bundle args){
-        super.onCreate(args);screen="yes".equals(args.getString("screen"));offline="yes".equals(args.getString("offline"));owner=args.getString("owner","");start();
+        super.onCreate(args);saver="yes".equals(args.getString("saver"));screen="yes".equals(args.getString("screen"));offline="yes".equals(args.getString("offline"));owner=args.getString("owner","");start();
     }
     void check(boolean ok,String name){if(!ok)throw new AssertionError(name);count++;}
     JSONObject inbound(String user,int id,String text)throws Exception{
@@ -123,6 +123,7 @@ public class WireChecks extends Instrumentation {
     }
     private void testScreen(Context ctx,SharedPreferences p,Book db,Bundle results)throws Exception{
         String savedMode=p.getString(Pace.KEY,null);
+        QuietHours savedHours=Prefs.quiet(p);
         PowerManager power=ctx.getSystemService(PowerManager.class);
         try{
             Desk shell=new Desk(db);
@@ -150,21 +151,74 @@ public class WireChecks extends Instrumentation {
             check(before==inbox&&snapshot.contains("polls      "+before)&&snapshot.contains("state      sleep"),"no sleep polls");
             check(snapshot.contains("screen_off 0")&&!snapshot.contains(phrase)&&!snapshot.contains(SENDER),"session totals only");
             check(snapshot.contains("wait       unlock")&&snapshot.contains("locked_on  0"),"lock stats");
+            java.time.LocalDateTime local=Ledger.local(System.currentTimeMillis());
+            int minute=local.getHour()*60+local.getMinute();
+            QuietHours hours=QuietHours.of((minute+1430)%1440,(minute+40)%1440);
+            check(shell.quiet(hours).startsWith("ok:"),"set interval");
+            shell.power("eco");
+            for(int i=0;i<100&&!BotService.statistics().contains("state      quiet");i++)Thread.sleep(150);
+            String held=BotService.statistics();
+            check(held.contains("state      quiet")&&held.contains("wait       ")&&inbox==before,"interval blocks");
+            Thread.sleep(2600);
+            check(inbox==before&&!shell.power("now").startsWith("ok:"),"quiet gate, no boost");
             signal("turn-on");
             for(int i=0;i<400&&!power.isInteractive();i++)Thread.sleep(200);
             KeyguardManager k=ctx.getSystemService(KeyguardManager.class);
             if(k.isKeyguardLocked()){
                 Thread.sleep(4000);
-                check(k.isKeyguardLocked()&&inbox==before&&BotService.statistics().contains("state      sleep"),"held while lit on lock screen");
+                check(k.isKeyguardLocked()&&inbox==before&&BotService.statistics().contains("state      quiet"),"held while lit on lock screen");
                 check(!shell.power("now").startsWith("ok:"),"boost cannot skip keyguard");
                 results.putString("keyguard","PASS lit lock screen received no new polls, boost blocked");
             }else results.putString("keyguard","SKIP emulator has no swipe lock screen");
             signal("unlock");
             for(int i=0;i<500&&inbox==before;i++)Thread.sleep(200);
             check(power.isInteractive()&&!k.isKeyguardLocked()&&inbox>before&&BotService.running,"unlock resumes");
-            check(opened==1&&p.getString(Pace.KEY,"").equals("sleep"),"same session after unlock");
+            check(opened==1&&Prefs.mode(p)==Pace.Mode.ECO&&Prefs.quiet(p).enabled(),"same session after unlock");
+            results.putString("quiet","PASS eco blocked when dark and on keyguard, unlock resumed the same session");
             results.putString("screen","PASS real emulator screen cycle, no requests during sleep, automatic resume");
-        }finally{p.edit().putString(Pace.KEY,savedMode).commit();}
+        }finally{p.edit().putString(Pace.KEY,savedMode).commit();Prefs.saveQuiet(p,savedHours);}
+    }
+    // Exercise the actual battery-saver broadcast on an idle gate with no HTTP worker.
+    private int seconds(PollStats stats){
+        String report=stats.report(SystemClock.elapsedRealtime());
+        for(String line:report.split("\n"))if(line.startsWith("wait ")&&line.endsWith("s"))
+            return Integer.parseInt(line.substring(5,line.length()-1).trim());
+        return -1;
+    }
+    private void testSaver(Context ctx,SharedPreferences p,Bundle results)throws Exception{
+        PowerManager pm=ctx.getSystemService(PowerManager.class);
+        String saved=p.getString(Pace.KEY,null);
+        QuietHours hours=Prefs.quiet(p);
+        check(!BotService.running&&p.contains(BotService.OWNER)&&!pm.isPowerSaveMode(),"isolated gate before test");
+        signal("saver-dark");
+        for(int i=0;i<200&&pm.isInteractive();i++)Thread.sleep(150);
+        check(!pm.isInteractive(),"off for saver");
+        p.edit().putString(Pace.KEY,"eco").remove(QuietHours.KEY).commit();
+        LinkWait gate=new LinkWait(ctx);
+        gate.start();
+        long now=SystemClock.elapsedRealtime();
+        Pace policy=new Pace();policy.success(now,35000,false);
+        PollStats stats=new PollStats(now);
+        Thread listener=new Thread(()->{
+            try{gate.await(policy,stats,()->{});}catch(InterruptedException e){Thread.currentThread().interrupt();}
+        });
+        try{
+            listener.start();
+            for(int i=0;i<120&&seconds(stats)<0;i++)Thread.sleep(100);
+            check(seconds(stats)>0&&seconds(stats)<=90,"initial normal gap");
+            signal("saver-on");
+            for(int i=0;i<250&&seconds(stats)<=90;i++)Thread.sleep(150);
+            check(pm.isPowerSaveMode()&&seconds(stats)>90&&seconds(stats)<=300,"saver change extends wait");
+            signal("saver-off");
+            for(int i=0;i<250&&seconds(stats)>90;i++)Thread.sleep(150);
+            check(!pm.isPowerSaveMode()&&seconds(stats)>0&&seconds(stats)<=90,"saver off shortens wait");
+            check(listener.isAlive()&&!BotService.running,"no new service");
+            results.putString("saver","PASS Android battery saver off/on/off recalculated idle wait, same worker");
+        }finally{
+            gate.close();listener.join(3000);
+            p.edit().putString(Pace.KEY,saved).commit();Prefs.saveQuiet(p,hours);
+            signal("saver-wake");
+        }
     }
     private void testExpiry(Context ctx,SharedPreferences pref,Bundle results)throws Exception{
         BotService.launch(ctx);
@@ -221,6 +275,7 @@ public class WireChecks extends Instrumentation {
             ctx.startService(new Intent(ctx,BotService.class).setAction(BotService.QUICK));
             Thread.sleep(2300);
             check(inbox==stoppedAt&&BotService.statistics().contains("stopped")&&opened==1&&!BotService.running,"stale quick did not restart");
+            if(saver)testSaver(ctx,pref,results);
             if(offline)results.putString("offline","PASS no polls when offline, resumed on system callback");
             results.putString("weixin","PASS QR + validation, 1 pair, 1 CLI entry, 4 replies, no outsider or group, replay, pause");
             BotService.unlink(ctx);

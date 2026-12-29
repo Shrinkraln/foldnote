@@ -15,6 +15,7 @@ function wake_display() {
     adb -e shell 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard' </dev/null
 }
 function restore_emulator() {
+    adb -e shell 'settings put global low_power 0; dumpsys battery reset' </dev/null || true
     enable_network || true
     wake_display || true
 }
@@ -29,10 +30,11 @@ function wait_for_step() {
 }
 options=()
 if [[ -n "${TEST_OWNER:-}" ]]; then options=(-e owner "$TEST_OWNER");fi
+adb -e shell settings get global low_power | tr -d '\r' | grep -qxE '0|null'
 trap restore_emulator EXIT
 wake_display
 adb -e shell 'svc data disable; svc wifi disable; sleep 3' </dev/null
-adb -e shell am instrument -w -e offline yes -e screen yes "${options[@]}" io.qyh.wxbook.checks/io.qyh.wxbook.WireChecks </dev/null |tee "$output" &
+adb -e shell am instrument -w -e offline yes -e screen yes -e saver yes "${options[@]}" io.qyh.wxbook.checks/io.qyh.wxbook.WireChecks </dev/null |tee "$output" &
 job=$!
 wait_for_step 'offline=waiting-for-reconnect'
 enable_network
@@ -42,8 +44,18 @@ wait_for_step 'display=turn-on'
 adb -e shell input keyevent KEYCODE_WAKEUP </dev/null
 wait_for_step 'display=unlock'
 wake_display
-trap - EXIT
+wait_for_step 'display=saver-dark'
+adb -e shell input keyevent KEYCODE_SLEEP </dev/null
+wait_for_step 'display=saver-on'
+adb -e shell 'dumpsys battery unplug; settings put global low_power 1' </dev/null
+wait_for_step 'display=saver-off'
+adb -e shell 'settings put global low_power 0; dumpsys battery reset' </dev/null
+wait_for_step 'display=saver-wake'
+wake_display
 wait "$job"
+trap - EXIT
+grep -q 'saver=PASS' "$output"
+grep -q 'quiet=PASS' "$output"
 grep -q 'INSTRUMENTATION_CODE: -1' "$output"
 grep -q 'screen=PASS' "$output"
 grep -q 'expiry=PASS' "$output"

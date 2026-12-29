@@ -10,6 +10,7 @@ mkdir -p "$out"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 mkdir -p "$scratch"/{classes,dex,gen}
+bash generate-owner.sh >"$scratch/gen/OutlookTarget.java"
 "$bt/aapt2" compile --dir "$main/res" -o "$scratch/res.zip"
 "$bt/aapt2" link -A "$main/assets" --manifest "$main/AndroidManifest.xml" -I "$api" -o "$scratch/unsigned.apk" --java "$scratch/gen" "$scratch/res.zip"
 java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target 8 -Xlint:-options -classpath "$api:libs/core-3.5.3.jar" -d "$scratch/classes" $(find "$main/java" "$scratch/gen" -name '*.java' |sort)

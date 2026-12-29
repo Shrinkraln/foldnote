@@ -19,14 +19,20 @@ public class DeviceChecks extends Instrumentation {
             check(Outlook.signature(c).equals("63EuxzpCpAV2wBZNrxwuTiXcYCU="),"wrong certificate");
             check(Outlook.redirect(c).equals("msauth://io.qyh.wxbook/63EuxzpCpAV2wBZNrxwuTiXcYCU%3D"),"wrong URI");
             check(Prefs.open(Prefs.wrap("dummy local sample")).equals("dummy local sample"),"keystore");
-            Uri u=Outlook.start(c,"00000000-0000-0000-0000-000000000000");
-            check(u.getQueryParameter("redirect_uri").equals(Outlook.redirect(c)),"redirect escaping");
-            check(u.getQueryParameter("code_challenge_method").equals("S256"),"PKCE");
-            check(u.getQueryParameter("scope").equals(Outlook.SCOPE),"scope");
-            boolean rejected=false;
-            try{Outlook.finish(c,Uri.parse(Outlook.redirect(c)+"?state=unrelated"));}catch(Outlook.Problem x){rejected=true;}
-            check(rejected,"unrelated callback");
-            Prefs.of(c).edit().remove("pending").commit();
+            if(!Outlook.configured()){
+                boolean blocked=false;
+                try{Outlook.start(c,"00000000-0000-0000-0000-000000000000");}catch(Outlook.Problem error){blocked=true;}
+                check(blocked&&!Outlook.isOwner("fixture@example.invalid")&&!Prefs.of(c).contains("pending"),"mail disabled without a configured owner");
+            }else{
+                Uri u=Outlook.start(c,"00000000-0000-0000-0000-000000000000");
+                check(u.getQueryParameter("redirect_uri").equals(Outlook.redirect(c)),"redirect escaping");
+                check(u.getQueryParameter("code_challenge_method").equals("S256"),"PKCE");
+                check(u.getQueryParameter("scope").equals(Outlook.SCOPE),"scope");
+                boolean rejected=false;
+                try{Outlook.finish(c,Uri.parse(Outlook.redirect(c)+"?state=unrelated"));}catch(Outlook.Problem x){rejected=true;}
+                check(rejected,"unrelated callback");
+                Prefs.of(c).edit().remove("pending").commit();
+            }
             Book db=Book.get(c);
             WeChatFile f=WeChatFile.read(getContext().getAssets().open("shared.xlsx"));
             check(f.rows.size()==7,"SAX count");
@@ -40,7 +46,7 @@ public class DeviceChecks extends Instrumentation {
                 boolean migratedSleep="sleep".equals(Prefs.of(c).getString(Pace.KEY,""));
                 if(retained&&migratedSleep)check(Prefs.mode(Prefs.of(c))==Pace.Mode.SLEEP,"upgrade from sleep");
                 result.putString("migration",retained?"PASS 4735 cents preserved"+
-                    (legacyLive?", v1.3 live mode preserved":migratedSleep?", v1.4 sleep mode preserved":""):"Not seeded");
+                    (legacyLive?", v1.3 live mode preserved":migratedSleep?", legacy sleep mode preserved":""):"Not seeded");
             }
             mock.beginTransaction();
             try{
@@ -228,9 +234,10 @@ public class DeviceChecks extends Instrumentation {
         SharedPreferences pref=Prefs.of(c);
         boolean saved=pref.contains(Pace.LEGACY),eco=pref.getBoolean(Pace.LEGACY,true);
         String savedMode=pref.getString(Pace.KEY,null);
+        QuietHours savedQuiet=Prefs.quiet(pref);
         try{
             long now=time(java.time.LocalDateTime.parse("2026-12-28T14:00"));
-            pref.edit().remove(Pace.KEY).remove(Pace.LEGACY).commit();
+            pref.edit().remove(Pace.KEY).remove(Pace.LEGACY).remove(QuietHours.KEY).commit();
             check(shell.run("local","","power",now,now).startsWith("power  eco"),"default mode");
             check(shell.run("local","","power live",now,now).startsWith("ok: power  live")&&Prefs.mode(pref)==Pace.Mode.LIVE,"persist live");
             check(shell.run("wechat","w1","power eco",now,now).startsWith("ok: power  eco")&&Prefs.mode(pref)==Pace.Mode.ECO,"persist eco");
@@ -243,6 +250,19 @@ public class DeviceChecks extends Instrumentation {
             check(!BotService.running&&Prefs.mode(pref)==Pace.Mode.SLEEP,"power now cannot start or change mode");
             check(shell.run("local","","power bad",now,now).contains("usage")&&Prefs.mode(pref)==Pace.Mode.SLEEP,"invalid no mutation");
             check(shell.run("local","","power eco",now,now).contains("ok: power  eco"),"back to eco");
+            check(shell.run("local","","power quiet",now,now).startsWith("quiet  off"),"quiet off by default");
+            check(shell.run("local","","power quiet 2315 07:30",now,now).startsWith("ok: quiet  23:15–07:30"),"configure interval");
+            check(shell.run("local","","power quiet 2400 0100",now,now).startsWith("error:")&&Prefs.quiet(pref).start==1395,"reject invalid without mutation");
+            check(shell.run("local","","power quiet 0100 0100",now,now).startsWith("error:")&&Prefs.quiet(pref).end==450,"reject equal time");
+            check(shell.run("wechat","quiet1","power quiet off",now,now).startsWith("error:")&&Prefs.quiet(pref).enabled(),"no remote writes");
+            check(shell.run("wechat","quiet2","power quiet",now,now).startsWith("error:"),"no remote reads");
+            check(!shell.run("wechat","quiet3","power .v",now,now).contains("23:15")&&!shell.run("wechat","quiet4","power",now,now).contains("07:30"),"no schedule in remote stats");
+            String stats=shell.run("local","","power .v",now,now);
+            check(stats.contains("23:15–07:30")&&stats.contains("saver      "),"local schedule and saver");
+            check(shell.run("local","","power live",now,now).contains("live")&&shell.run("local","","power quiet",now,now).contains("已保存"),"inactive schedule preserved");
+            check(shell.run("local","","power eco",now,now).contains("23:15–07:30"),"eco reuses interval");
+            check(shell.run("local","","power quiet off",now,now).startsWith("ok: quiet  off")&&!pref.contains(QuietHours.KEY),"cancel interval");
+            check(!BotService.running&&Prefs.mode(pref)==Pace.Mode.ECO,"no accidental launch or mode change");
             check(!Timer.enabled(c)&&!pref.getBoolean("capture",false),"no other services enabled");
             String stat=shell.run("local","","status",now,now);
             check(stat.contains("power      eco")&&stat.contains("wechat     unbound"),"status");
@@ -262,6 +282,7 @@ public class DeviceChecks extends Instrumentation {
             check(shell.run("local","","pwd",now,now).contains("command not found"),"no shell");
             check(db.summary(Period.current(true,now)).size()==1,"no extra writes");
         }finally{
+            Prefs.saveQuiet(pref,savedQuiet);
             SharedPreferences.Editor restore=pref.edit().putString(Pace.KEY,savedMode);
             if(saved)restore.putBoolean(Pace.LEGACY,eco);else restore.remove(Pace.LEGACY);
             restore.commit();

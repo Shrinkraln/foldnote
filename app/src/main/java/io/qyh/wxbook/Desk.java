@@ -41,14 +41,28 @@ final class Desk {
         }finally{db.endTransaction();}
         return online?PublicQueries.fetch(book.getContextForQuery(),s):answer;
     }
-    String power(String option){
+    String quiet(QuietHours update){
+        android.content.SharedPreferences p=Prefs.of(book.getContextForQuery());
+        if(update!=null&&!Prefs.saveQuiet(p,update))return "error: 无法保存停收时段";
+        QuietHours hours=Prefs.quiet(p);
+        return (update==null?"":"ok: ")+"quiet  "+hours.label()+
+            (hours.enabled()?"  +08\n# "+(Prefs.mode(p)==Pace.Mode.ECO?"仅锁屏时停收，解锁恢复":"已保存，切换至 power eco 后生效")+
+                "。超过 10 分钟的指令不执行。":"\n# 定时停收已关闭")+"\n"+QuietHours.USAGE;
+    }
+    String power(String option){return power(option,true);}
+    String power(String option,boolean local){
         android.content.SharedPreferences p=Prefs.of(book.getContextForQuery());
         if(option.equals("now"))return BotService.prioritize();
-        if(option.equals(".v"))return "power  "+Prefs.mode(p).id+"\n"+BotService.statistics();
+        String hours=local?"\nquiet      "+Prefs.quiet(p).label():"";
+        if(option.equals(".v")){
+            boolean saver=book.getContextForQuery().getSystemService(android.os.PowerManager.class).isPowerSaveMode();
+            return "power  "+Prefs.mode(p).id+(local?"\nsaver      "+(saver?"on":"off")+hours:"")+"\n"+BotService.statistics();
+        }
         if(!option.isEmpty()&&!option.equals(Prefs.mode(p).id)&&!p.edit().putString(Pace.KEY,option).commit())return "error: 无法保存模式";
         Pace.Mode current=Prefs.mode(p);
         return (option.isEmpty()?"":"ok: ")+"power  "+current.id+
             "\n# "+current.description+(current==Pace.Mode.LIVE?"":"\n# "+Pace.IDLE)+
+            (current==Pace.Mode.ECO?"\n# "+Pace.SAVER+hours:"")+
             "\n# 支付预记与定时邮件独立运行\n"+Pace.USAGE;
     }
     String status(String channel,long now){

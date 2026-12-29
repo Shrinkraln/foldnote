@@ -15,10 +15,20 @@ public class ConsoleCheck {
         return screen;
     }
     static int requests(Pace.Mode mode,long offSince,long response,int hours){
+        return requests(mode,offSince,response,hours,false,QuietHours.OFF);
+    }
+    static int requests(Pace.Mode mode,long offSince,long response,int hours,boolean saver,QuietHours quiet){
+        long base=time(java.time.LocalDateTime.parse("2026-12-28T23:00"));
         long now=0,end=hours*3600000L;int n=0;Pace p=new Pace();
         Pace.Screen screen=display(offSince);
         while(now<end){
-            long gap=p.remaining(now,mode,true,screen);
+            long gap=quiet.remaining(base+now,mode,true,screen);
+            if(gap>0){
+                if(gap>=end-now)break;
+                now+=gap;continue;
+            }
+            gap=p.remaining(now,mode,true,screen,saver);
+            if(gap>0&&gap<end-now){now+=gap;continue;}
             if(gap>=end-now)break;
             now+=gap;
             n++;now+=response;p.success(now,response,false);
@@ -29,7 +39,65 @@ public class ConsoleCheck {
         // In v1.3, the service waited a fixed 90 seconds after each normal empty poll.
         return (int)((duration-1)/(response+90000L))+1;
     }
+    static void quietAndSaver(){
+        ok(parse("power quiet").quiet==null&&parse("power quiet").title.equals("quiet"),"read interval");
+        ok(parse("power QUIET OFF").quiet==QuietHours.OFF,"disable");
+        QuietHours night=parse("power quiet 2300 07：00").quiet;
+        ok(night.label().equals("23:00–07:00")&&night.start==1380&&night.end==420,"compact and full-width");
+        ok(QuietHours.read(night.value()).label().equals(night.label()),"persist pair");
+        ok(QuietHours.read(-1)==QuietHours.OFF&&QuietHours.read(0)==QuietHours.OFF&&
+            QuietHours.read(Integer.MAX_VALUE)==QuietHours.OFF,"ignore invalid interval");
+        ok(ConsoleSession.complete("power qu").equals(Arrays.asList("quiet")),"quiet completion");
+        ok(ConsoleSession.complete("power quiet o").equals(Arrays.asList("off")),"off completion");
+        ok(ConsoleSession.recallable("power quiet 2300 0700").isEmpty(),"private time excluded from history");
+        for(String bad:new String[]{"off 0700","2300","2300 23:00","23:60 0700","2400 0100","2300 7:00",
+            "12:00 09:3","0000 0000","1000 -100","2300 0700 .v","off off","on","2300 0700;","23::00 0700"})
+            reject("power quiet "+bad);
+        long base=time(java.time.LocalDateTime.parse("2026-12-31T23:00"));
+        Pace.Screen dark=display(0),open=display(-1),locked=display(0);
+        locked.observe(100,true,true);
+        long length=8*3600000L;
+        ok(night.remaining(base-1,ECO,true,dark)==0,"before start");
+        ok(night.remaining(base,ECO,true,dark)==length,"inclusive start");
+        ok(night.remaining(base+3600000L,ECO,true,locked)==length-3600000L,"across midnight");
+        ok(night.remaining(base+length-1,ECO,true,dark)==1,"last millisecond");
+        ok(night.remaining(base+length,ECO,true,dark)==0,"exclusive end");
+        ok(night.remaining(base+86400000L,ECO,true,dark)==length,"daily repeat");
+        ok(night.remaining(base,ECO,true,open)==0&&night.remaining(base,ECO,false,dark)==0,"unlock and pairing exempt");
+        ok(night.remaining(base,LIVE,true,locked)==0&&night.remaining(base,SLEEP,true,locked)==0,"other modes unchanged");
+        QuietHours day=parse("power quiet 00:00 00:01").quiet;
+        ok(day.remaining(base+3600000L,ECO,true,dark)==60000&&day.remaining(base+3659999L,ECO,true,dark)==1,"one minute");
+        ok(day.remaining(base+3660000L,ECO,true,dark)==0,"one minute end");
+        QuietHours noon=parse("power quiet 1159 13:00").quiet;
+        ok(noon.remaining(base+13*3600000L,ECO,true,dark)==3600000,"same day");
+        Pace p=new Pace();
+        p.success(35000,35000,false);
+        ok(p.remaining(35000,ECO,true,dark,true)==300000,"battery saver first gap");
+        ok(p.remaining(135000,ECO,true,dark,false)==0,"saver off keeps old completion time");
+        ok(p.remaining(135000,ECO,true,dark,true)==200000,"saver on uses elapsed time");
+        ok(p.remaining(35000,ECO,false,dark,true)==0,"pairing exempt");
+        ok(p.remaining(35000,ECO,true,open,true)==0,"unlock restores normal pace");
+        ok(p.remaining(35000,LIVE,true,locked,true)==0&&p.remaining(35000,SLEEP,true,dark,true)==Pace.FOREVER,"other modes preserved");
+        p.success(899999,35000,false);
+        ok(p.remaining(899999,ECO,true,dark,true)==300000,"under 15 minutes");
+        p.success(900000,35000,false);
+        ok(p.remaining(900000,ECO,true,locked,true)==420000,"15 minutes");
+        p.success(940000,35000,true);p.success(1014999,35000,false);
+        ok(p.remaining(1014999,ECO,true,dark,true)==0,"new conversation exempt");
+        p.success(1015000,35000,false);
+        ok(p.remaining(1015000,ECO,true,dark,true)==300000,"end of conversation grace");
+        p.failure(1020000);
+        ok(p.remaining(1020000,ECO,true,open,true)==5000,"retry respected");
+        int normal=requests(ECO,0,35000,8),saving=requests(ECO,0,35000,8,true,QuietHours.OFF);
+        int suspended=requests(ECO,0,35000,8,false,night);
+        ok(normal==89&&saving==65&&suspended==0,"8h 35-second empty response simulation");
+        ok(requests(ECO,0,35000,9,true,night)>0,"resume at end");
+        ok(requests(ECO,-1,35000,8,true,night)==requests(ECO,-1,35000,8),"no added unlocked delay");
+        ok(requests(ECO,0,35000,8,true,night)==0,"quiet wins over saver");
+        System.out.println("SIMULATED 8h screen off 23:00-07:00 +08, 35s empty: eco="+normal+", eco with battery saver="+saving+", eco with quiet window="+suspended+" request starts. Not a battery measurement.");
+    }
     public static void main(String[] argv){
+        quietAndSaver();
         ok(parse("wx@book:~$ ls d 。v").verbose,"copy prompt");
         ok(parse("$ o f 9.49").amount==949,"dollar");
         ok(parse("＄ sum w").op==Cli.Op.TOTAL,"full width");
@@ -37,7 +105,7 @@ public class ConsoleCheck {
         ok(parse("n").op==Cli.Op.CANCEL&&parse("N").op==parse("cancel").op,"no");
         ok(parse("man sum").help.contains("usage: sum")||parse("man sum").help.contains("sum [PERIOD]"),"manual");
         ok(parse("man power").help.contains("eco"),"power docs");
-        ok(parse("version").help.equals("shouzhi 1.5"),"version");
+        ok(parse("version").help.equals("shouzhi 1.6"),"version");
         ok(parse("status").op==Cli.Op.STATUS,"state");
         ok(parse("power").op==Cli.Op.POWER&&parse("power").title.isEmpty(),"power read");
         ok(parse("power LIVE").title.equals("live")&&parse("power eco").title.equals("eco"),"write mode");
