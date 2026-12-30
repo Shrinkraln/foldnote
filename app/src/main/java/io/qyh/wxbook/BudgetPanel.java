@@ -14,8 +14,8 @@ final class BudgetPanel {
     final Home a;
     BudgetPanel(Home home){a=home;}
 
-    void show(Period period,List<Row> entries){
-        Budget b=BudgetStore.overview(a.book.getReadableDatabase(),period,System.currentTimeMillis(),entries);
+    void show(Period period,Summary summary){
+        Budget b=BudgetStore.overview(a.book.getReadableDatabase(),period,System.currentTimeMillis(),summary);
         boolean editable=b.days>0;
         if(!editable&&b.lines.isEmpty())return;
         LinearLayout card=a.card(WHITE),header=a.line();card.setTag(CARD);card.addView(header);

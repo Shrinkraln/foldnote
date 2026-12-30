@@ -6,6 +6,8 @@ import android.database.sqlite.SQLiteDatabase;
 import android.os.*;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.View;
+import android.graphics.Rect;
+import android.view.MotionEvent;
 import android.widget.TextView;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -32,7 +34,7 @@ public final class DayDialogs extends Instrumentation {
     }
     private AccessibilityNodeInfo node(String label){return node(label,false);}
     private AccessibilityNodeInfo node(String label,boolean edit){
-        long until=SystemClock.uptimeMillis()+22000;
+        long until=SystemClock.uptimeMillis()+40000;
         do{
             AccessibilityNodeInfo match=find(screen.getRootInActiveWindow(),label,edit);
             if(match!=null)return match;
@@ -43,7 +45,7 @@ public final class DayDialogs extends Instrumentation {
     // Use the freshly rendered activity hierarchy after a modal dialog closes.
     // Android 9 can return the dismissed window from getRootInActiveWindow().
     private void onPage(String key,boolean click){
-        long until=SystemClock.uptimeMillis()+10000;
+        long until=SystemClock.uptimeMillis()+30000;
         boolean[] found={false};
         do{
             runOnMainSync(()->{
@@ -64,10 +66,22 @@ public final class DayDialogs extends Instrumentation {
         check(found[0],"activity missing "+key+" on "+ui.days.selected());
         waitForIdleSync();
     }
+    // A synchronous accessibility ACTION_CLICK on a dialog that rebuilds the
+    // whole page can time out before the handler returns on a software emulator.
+    // Tap the actual visible button once. Each caller verifies the resulting UI
+    // or stored value rather than retrying a potentially successful write.
     private void click(String key){
         AccessibilityNodeInfo n=node(key);
         while(n!=null&&!n.isClickable())n=n.getParent();
-        check(n!=null&&n.performAction(AccessibilityNodeInfo.ACTION_CLICK),"click "+key);
+        check(n!=null&&n.isEnabled()&&n.isVisibleToUser(),"button "+key);
+        Rect box=new Rect();
+        n.getBoundsInScreen(box);
+        if(box.isEmpty())throw new AssertionError("no bounds for "+key);
+        long down=SystemClock.uptimeMillis();
+        for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
+            MotionEvent event=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,box.centerX(),box.centerY(),0);
+            try{sendPointerSync(event);}finally{event.recycle();}
+        }
         waitForIdleSync();SystemClock.sleep(400);
     }
     private void type(String key,String value){
@@ -95,18 +109,18 @@ public final class DayDialogs extends Instrumentation {
             ui=(Home)startActivitySync(new Intent(ctx,Home.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
             waitForIdleSync();
             try{
-                click("打开今日工作台");
-                click("前一天");
+                onPage("打开今日工作台",true);
+                onPage("前一天",true);
                 check(day.equals(ui.days.selected()),"yesterday");
-                click("+ DDL");
+                onPage("+ DDL",true);
                 node("截止日  "+day);
                 type("事项名称","测试任务");
                 click("保存");
-                node("完成 测试任务");
+                onPage("完成 测试任务",false);
                 check(new DayBook(book,day,today).late==1,"task saved on selected date");
-                click("今天");
-                node("完成 测试任务");
-                click("编辑 测试任务");
+                onPage("今天",true);
+                onPage("完成 测试任务",false);
+                onPage("编辑 测试任务",true);
                 node("编辑截止事项");
                 type("测试任务","修改后的事项");
                 click("保存");

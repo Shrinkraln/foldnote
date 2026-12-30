@@ -21,7 +21,7 @@ final class ConsoleSession {
     }
     // Give arrow-up a draft instead of a second one-step write.
     static String recallable(String cmd){
-        if(cmd.isEmpty()||cmd.matches("(?i)power\\s+.*")||Cli.first(cmd).matches("y|n|ok|cancel|history|clear|bud|budget"))return "";
+        if(cmd.isEmpty()||cmd.matches("(?i)power\\s+.*")||Cli.first(cmd).matches("y|n|ok|cancel|history|clear|ddl|bud|budget"))return "";
         if(Cli.write(cmd))return cmd.replaceAll("(?i)(^|[\\s\\p{Zs}])(?:[.。．]|--?)y(?:es)?(?=$|[\\s\\p{Zs}])","").trim();
         return cmd;
     }
@@ -58,7 +58,7 @@ final class ConsoleSession {
     }
 
     static final String[] WORDS={"out","in","ref","mv","pending","cancel","ok","ls","sum","cat",
-        "power","bud","status","help","man","history","clear","version"};
+        "power","bud","day","ddl","status","help","man","history","clear","version"};
     static List<String> complete(String input){
         // Only complete the last token; never rewrite notes or submit a command.
         if(input.length()>512||input.contains("\n")||input.contains("\"")||input.contains("'")||input.contains("“"))
@@ -72,6 +72,10 @@ final class ConsoleSession {
             if(kind!=-1)return Collections.singletonList(Types.ACTION[kind]);
             options.addAll(Arrays.asList(WORDS));
         }else if(t.length==2&&head.matches("help|man"))options.addAll(Arrays.asList(WORDS));
+        else if(t.length==2&&head.equals("ddl"))options.addAll(Arrays.asList("add","done","undo","mv","d","tm","yd","late","closed",".p"));
+        else if((t.length==2&&head.equals("day"))||(head.equals("ddl")&&
+            (t[t.length-2].matches("[.。．]d")||t.length==4&&t[1].equals("mv"))))
+            options.addAll(Arrays.asList("d","yd","tm"));
         else if(t.length==2&&head.equals("power"))options.addAll(Arrays.asList("eco","sleep","live","now","quiet",".v"));
         else if(t.length==3&&head.equals("power")&&t[1].equals("quiet"))options.add("off");
         else if((t.length==2&&head.matches("cat|cats"))||(head.matches("ls|sum")&&t[t.length-2].matches("[.。．]k")))

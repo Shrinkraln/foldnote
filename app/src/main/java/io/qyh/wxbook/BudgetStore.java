@@ -25,10 +25,13 @@ final class BudgetStore {
         }
         return b;
     }
-    // Reuse rows already fetched by the overview. Never read the user's list filters.
-    static Budget overview(SQLiteDatabase db,Period period,long now,List<Row> entries){
+    // Reuse the complete monthly breakdown, independent of the recent row preview.
+    static Budget overview(SQLiteDatabase db,Period period,long now,Summary summary){
         Budget b=limits(db,period,now);
-        if(!b.lines.isEmpty())for(Row row:entries)b.add(row.kind,row.cat,row.amt);
+        if(!b.lines.isEmpty())for(int cat=0;cat<Types.ALL.length;cat++){
+            b.add(OUT,cat,summary.breakdown[OUT][cat]);
+            b.add(REFUND,cat,summary.breakdown[REFUND][cat]);
+        }
         return b;
     }
     private static Budget load(SQLiteDatabase db,Period period,long now){

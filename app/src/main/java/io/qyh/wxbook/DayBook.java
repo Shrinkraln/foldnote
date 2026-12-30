@@ -24,8 +24,7 @@ final class DayBook {
         }
     }
     static long save(Book book,long id,String title,LocalDate due){
-        String clean=title.trim();
-        if(clean.isEmpty()||clean.length()>80)throw new IllegalArgumentException("title");
+        String clean=Agenda.title(title);
         ContentValues values=new ContentValues();
         values.put("title",clean);values.put("due",due.toString());
         SQLiteDatabase db=book.getWritableDatabase();
@@ -42,15 +41,19 @@ final class DayBook {
     }
 
     final List<Row> entries;
-    final Summary totals=new Summary();
-    final List<Item> tasks=new ArrayList<>();
+    final Summary totals;
+    final List<Item> tasks;
+    final int taskCount;
     final List<String> activity=new ArrayList<>();
     int minutes,completed,late;
 
     DayBook(Book book,LocalDate day,LocalDate today){
+        this(book,day,today,-1,-1,false);
+    }
+    DayBook(Book book,LocalDate day,LocalDate today,int rowLimit,int taskLimit,boolean all){
         long from=time(day.atStartOfDay()),to=time(day.plusDays(1).atStartOfDay());
-        entries=book.rows(from,to);
-        for(Row row:entries)totals.add(row);
+        totals=book.summary(from,to);
+        entries=book.rows(from,to,rowLimit);
         SQLiteDatabase db=book.getReadableDatabase();
         String[] span={""+from,""+to};
         try(Cursor c=db.rawQuery("SELECT subject,sum(minutes) FROM study WHERE stamp>=? AND stamp<? GROUP BY subject ORDER BY 2 DESC,subject",span)){
@@ -63,16 +66,32 @@ final class DayBook {
         try(Cursor c=db.rawQuery("SELECT name,stage FROM jobs WHERE stamp>=? AND stamp<? ORDER BY stamp DESC,name",span)){
             while(c.moveToNext())activity.add(c.getString(0)+"  ·  "+c.getString(1));
         }
-        boolean home=day.equals(today);
-        String extra=home?" OR (due<? AND done=0)":"";
-        String[] args=home?new String[]{day.toString(),day.toString()}:new String[]{day.toString()};
-        try(Cursor c=db.rawQuery("SELECT id,title,due,done FROM deadlines WHERE due=?"+extra+" ORDER BY done,due,id",args)){
-            while(c.moveToNext()){
-                Item item=new Item(c);tasks.add(item);
-                if(item.done)completed++;
-                else if(item.due.isBefore(today))late++;
-            }
+        Agenda.Scope scope=all?Agenda.Scope.OPEN:day.equals(today)?Agenda.Scope.HOME:Agenda.Scope.DATE;
+        AgendaStore.Page page=new AgendaStore.Page(db,scope,day,today,taskLimit,0);
+        tasks=page.tasks;taskCount=page.count;late=page.late;completed=page.completed;
+    }
+    // One range query for the week, independent of the number of deadlines.
+    static int[] week(Book book,LocalDate start){
+        int[] open=new int[7];
+        String sql="SELECT due,COUNT(*) FROM deadlines WHERE due>=? AND due<? AND done=0 GROUP BY due";
+        try(Cursor c=book.getReadableDatabase().rawQuery(sql,new String[]{start.toString(),start.plusDays(7).toString()})){
+            while(c.moveToNext())open[(int)(LocalDate.parse(c.getString(0)).toEpochDay()-start.toEpochDay())]=c.getInt(1);
         }
+        return open;
+    }
+
+    // Reject stale UI edits if the paired device changed this item while its form was open.
+    static boolean revise(Book book,Item original,String title,LocalDate due,boolean done){
+        ContentValues values=new ContentValues();
+        values.put("title",Agenda.title(title));values.put("due",due.toString());values.put("done",done?1:0);
+        return book.getWritableDatabase().update("deadlines",values,UNCHANGED,identity(original))==1;
+    }
+    static boolean removeIfUnchanged(Book book,Item item){
+        return book.getWritableDatabase().delete("deadlines",UNCHANGED,identity(item))==1;
+    }
+    private static final String UNCHANGED="id=? AND title=? AND due=? AND done=?";
+    private static String[] identity(Item item){
+        return new String[]{""+item.id,item.title,item.due.toString(),item.done?"1":"0"};
     }
     static List<Item> upcoming(Book book,LocalDate start){
         List<Item> list=new ArrayList<>();

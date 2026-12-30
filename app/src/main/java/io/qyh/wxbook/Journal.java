@@ -18,6 +18,7 @@ final class Journal {
         }
         switch(req.op){
             case HELP:return req.help+(channel.equals("local")&&req.help.equals(Cli.HELP)?Terminal.LOCAL_HELP:"");
+            case AGENDA:return AgendaStore.reply(desk,channel,req.agenda,now);
             case BUDGET:return BudgetStore.reply(desk.db,req,now);
             case POWER:
                 if(req.title.equals("now")&&!channel.equals("local"))
@@ -89,17 +90,7 @@ final class Journal {
             }
             return count==0?empty:"# "+req.title+"  "+count+" 笔\n"+(day?"":"DATE  ")+"TIME   DIR  CAT         CNY"+list+(provisional?"\n# * 通知预记，待核对":"");
         }
-        Summary s=new Summary();
-        String sql="SELECT kind,cat,sum(cents),count(*),sum(CASE WHEN source='n' THEN 1 ELSE 0 END) FROM entries WHERE "+where+" GROUP BY kind,cat";
-        int count=0;
-        try(Cursor c=db.rawQuery(sql,values)){
-            while(c.moveToNext()){
-                int k=c.getInt(0),cat=Types.norm(k,c.getInt(1));
-                long total=c.getLong(2);s.sum[k]+=total;s.breakdown[k][cat]+=total;
-                count+=c.getInt(3);s.counts[k]+=c.getInt(3);s.auto+=c.getInt(4);
-            }
-        }
-        if(count==0)return empty;
-        return Terminal.totals(req,s,count);
+        Summary s=Book.totals(db,where.toString(),values);
+        return s.size()==0?empty:Terminal.totals(req,s,s.size());
     }
 }

@@ -65,8 +65,21 @@ public final class Home extends Activity {
     @Override public void onSaveInstanceState(Bundle s){super.onSaveInstanceState(s);days.save(s);s.putInt("tab",tab);s.putInt("offset",offset);s.putBoolean("month",month);s.putInt("filter",ledger.kind);s.putInt("category",ledger.category);}
     @Override protected void onDestroy(){if(panel.login!=null)panel.login.cancel();unregisterReceiver(updated);super.onDestroy();}
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);callback(i);}
-    @Override public void onResume(){super.onResume();active=true;panel.refresh();if(panel.login!=null)panel.login.resume();Timer.arm(this);}
-    @Override public void onPause(){active=false;super.onPause();}
+    // One UI callback while visible. No alarm, wake lock or background refresh.
+    final Runnable dayChange=new Runnable(){
+        public void run(){
+            if(!active||isDestroyed())return;
+            panel.refresh();scheduleDayChange();
+        }
+    };
+    void scheduleDayChange(){
+        long now=System.currentTimeMillis();
+        long midnight=time(local(now).toLocalDate().plusDays(1).atStartOfDay());
+        sc.removeCallbacks(dayChange);
+        sc.postDelayed(dayChange,midnight-now+100);
+    }
+    @Override public void onResume(){super.onResume();active=true;scheduleDayChange();panel.refresh();if(panel.login!=null)panel.login.resume();Timer.arm(this);}
+    @Override public void onPause(){active=false;sc.removeCallbacks(dayChange);super.onPause();}
     @Override public void onRequestPermissionsResult(int request,String[] names,int[] grants){
         super.onRequestPermissionsResult(request,names,grants);
         if(request==73){

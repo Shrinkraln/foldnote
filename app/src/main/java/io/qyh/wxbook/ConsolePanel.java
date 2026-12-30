@@ -24,7 +24,7 @@ final class ConsolePanel {
     int epoch;
     boolean amountPad;
     static final int TEXT_INPUT=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
-    static final java.util.regex.Pattern HEADER=java.util.regex.Pattern.compile("^(DATE|TIME|DIR|CODE|SUBJECT|usage:|hint:|commands|local|options|period|examples)");
+    static final java.util.regex.Pattern HEADER=java.util.regex.Pattern.compile("^(DATE|TIME|DIR|CODE|ID |SUBJECT|usage:|hint:|commands|local|options|period|examples)");
     ConsolePanel(DeskPanel owner){panel=owner;a=owner.a;}
     void updateStatus(){
         if(wx==null)return;
@@ -170,6 +170,7 @@ final class ConsolePanel {
         key("分类",GOLD,panel::chooseKind);
         key(".v",BLUE,()->option(".v"));key(".y",BLUE,()->option(".y"));
         key("ls",SEA,()->request("ls",false));key("sum",SEA,()->request("sum w",false));
+        key("day",SEA,()->request("day",false));key("ddl",GOLD,()->request("ddl",false));
         key("bud",GOLD,()->request("bud",false));
         key("power",BLUE,()->request("power",false));key("cat",INK,()->request("cat",false));key("help",INK,()->request("help",false));
         key("clear",SUB,()->request("clear",false));
@@ -199,11 +200,18 @@ final class ConsolePanel {
             });
         });
     }
+    void action(LinearLayout row,String action,Runnable run){
+        TextView v=a.button(action,SUB,BG,run);
+        v.setMinHeight(a.dp(a.compact()?40:44));v.setTextSize(12);a.pad(v,8,3,4,3);row.addView(v);
+    }
     void section(String title,String action,Runnable run){
         LinearLayout row=a.line();a.body.addView(row);
         row.addView(a.text("# ",15,SEA,true));a.flex(row,a.label(title,16,INK,true));
-        TextView v=a.button(action,SUB,BG,run);
-        v.setMinHeight(a.dp(a.compact()?40:44));v.setTextSize(12);a.pad(v,8,3,1,3);row.addView(v);
+        if(title.equals("常用命令")){
+            action(row,"day",()->request("day",false));
+            action(row,"ddl",()->request("ddl",false));
+        }
+        action(row,action,run);
     }
     void demo(LinearLayout parent,String cmd,String label){
         if(parent.getChildCount()>0)a.rule(parent);

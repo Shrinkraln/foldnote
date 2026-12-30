@@ -58,6 +58,8 @@ final class DeskPanel {
         quick(energy,"power .v","收信统计与等待");
         LinearLayout box=a.card(WHITE);a.section(box,"快捷查询");
 
+        quick(box,"day","今日概况");
+        quick(box,"ddl","全部待办");
         quick(box,"sum m .c f","本月餐饮");
         quick(box,"sum m .c c","本月咖啡");
         quick(box,"ls d .v","今日流水与备注");
@@ -177,6 +179,20 @@ final class DeskPanel {
         if(running)wx.addView(a.light("暂停微信助手",()->BotService.pause(a)));
         else wx.addView(a.primary(paired?"恢复微信助手":"启动并配对",this::startBot));
         a.gap(wx,6);a.small(wx,"手机需联网。后台运行会增加耗电，系统省电可能延迟回复。暂停助手不影响预记或邮件。");
+        if(paired){
+            a.gap(wx,8);a.rule(wx);a.gap(wx,6);
+            boolean shared=AgendaStore.enabled(p);
+            String owner=p.getString(BotService.OWNER,"");
+            LinearLayout access=a.line();wx.addView(access);
+            a.flex(access,a.label("微信事项访问",15,INK,true));
+            access.addView(a.button(shared?"关闭访问":"开启访问",shared?GOLD:SEA,PALE,()->{
+                if(shared)setAccess(owner,false);
+                else a.confirm("允许微信访问截止事项？",
+                    "当前配对的私聊可查询所有事项标题和日期，也能新增、完成、撤销和改期。指令与回复会进入微信会话。解除绑定后自动关闭。",
+                    "允许",()->setAccess(owner,true));
+            }));
+            a.small(wx,shared?"已开启。微信发送 ddl 查看待办。":"已关闭。仅可在本机管理截止事项。");
+        }
         LinearLayout actions=a.line();wx.addView(actions);
         a.flex(actions,a.button("系统设置",SEA,WHITE,()->{
             try{a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+a.getPackageName())));}
@@ -185,6 +201,10 @@ final class DeskPanel {
         a.flex(actions,a.button("解除绑定",RED,WHITE,()->a.confirm("断开微信助手？","将停止接收并删除本地授权、配对信息和微信草稿，保留已记流水。请另在微信的 ClawBot 设置中断开授权。","断开",()->{
             BotService.unlink(a);a.render(false);
         })));
+    }
+    private void setAccess(String owner,boolean allow){
+        if(!AgendaStore.allow(p,owner,allow))a.toast("保存失败，请核对配对状态");
+        a.render(true);
     }
     void startBot(){
         if(Build.VERSION.SDK_INT>=33 && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){

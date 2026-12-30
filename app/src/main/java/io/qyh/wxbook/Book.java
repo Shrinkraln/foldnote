@@ -103,18 +103,41 @@ final class Book extends SQLiteOpenHelper {
         return new int[]{added,matched};
     }
     List<Row> rows(Period p){return rows(p.from,p.to);}
-    List<Row> rows(long from,long to){
+    List<Row> rows(long from,long to){return rows(from,to,-1);}
+    List<Row> rows(long from,long to,int limit){
         ArrayList<Row> list=new ArrayList<>();
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,stamp,cents,kind,cat,source,memo,marked FROM entries WHERE stamp>=? AND stamp<? ORDER BY stamp DESC,id",new String[]{""+from,""+to})){
+        if(limit==0)return list;
+        String sql="SELECT id,stamp,cents,kind,cat,source,memo,marked FROM entries "+
+            "WHERE stamp>=? AND stamp<? ORDER BY stamp DESC,id"+(limit<0?"":" LIMIT "+limit);
+        try(Cursor c=getReadableDatabase().rawQuery(sql,new String[]{""+from,""+to})){
             while(c.moveToNext())list.add(new Row(c.getString(0),c.getLong(1),c.getLong(2),c.getInt(3),c.getInt(4),c.getString(5),c.getString(6),c.getInt(7)!=0));
         }
         return list;
     }
-    Summary summary(Period p,List<Row> list){
-        Summary s=new Summary();for(Row r:list)s.add(r);
-        s.unclear=Integer.parseInt(find("SELECT count(*) FROM gaps WHERE stamp>=? AND stamp<?",""+p.from,""+p.to));return s;
+    // Aggregate in SQLite. No memo, merchant, or row identifier is fetched for a report.
+    static Summary totals(SQLiteDatabase db,String where,String[] args){
+        Summary s=new Summary();
+        String sql="SELECT kind,cat,source,SUM(cents),COUNT(*) FROM entries WHERE "+where+" GROUP BY kind,cat,source";
+        try(Cursor c=db.rawQuery(sql,args)){
+            while(c.moveToNext()){
+                int k=c.getInt(0),cat=Types.norm(k,c.getInt(1)),n=c.getInt(4);
+                long amount=c.getLong(3);
+                s.sum[k]+=amount;s.breakdown[k][cat]+=amount;s.counts[k]+=n;
+                if("n".equals(c.getString(2)))s.auto+=n;
+                else if("x".equals(c.getString(2)))s.imported+=n;
+                else s.manual+=n;
+            }
+        }
+        return s;
     }
-    Summary summary(Period p){return summary(p,rows(p));}
+    Summary summary(long from,long to){
+        String where="stamp>=? AND stamp<?";
+        String[] args={""+from,""+to};
+        Summary s=totals(getReadableDatabase(),where,args);
+        s.unclear=Integer.parseInt(find("SELECT count(*) FROM gaps WHERE "+where,args));
+        return s;
+    }
+    Summary summary(Period p){return summary(p.from,p.to);}
     void wipe(){
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
         try{for(String t:new String[]{"entries","gaps","matches","todo","budgets"})db.delete(t,null,null);db.setTransactionSuccessful();}

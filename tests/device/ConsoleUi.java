@@ -110,6 +110,7 @@ public final class ConsoleUi extends Instrumentation {
         java.time.LocalDate day=DayPanel.today();
         long id=DayBook.save(book,0,"整理面试中的追问",day);
         long next=DayBook.save(book,0,"提交实验报告",day.plusDays(1));
+        long far=DayBook.save(book,0,"复盘本月错题",day.plusDays(9));
         long stamp=System.currentTimeMillis();
         book.getWritableDatabase().execSQL("INSERT INTO study VALUES(?,?,?)",new Object[]{stamp,"数字电路",45});
         try{
@@ -117,9 +118,21 @@ public final class ConsoleUi extends Instrumentation {
             check(ui.tab==Home.WORK&&hasText("金额与流水已隐藏",View.FIND_VIEWS_WITH_TEXT),"privacy on day");
             tap("显示金额");
             check(hasText("42.50",View.FIND_VIEWS_WITH_TEXT)&&hasText("学习 45 分钟",View.FIND_VIEWS_WITH_TEXT),"day overview");
+            check(hasText("切换到 "+day+"，待办 1 项",View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION),"week count");
             shot("day");
+            tap("查看全部待办");
+            check(hasText("返回当天事项",View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)&&
+                hasText("完成 复盘本月错题",View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION),"all open includes distant");
+            shot("agenda");
+            tap("返回当天事项");
+            java.time.LocalDate other=day.getDayOfWeek().getValue()==7?day.minusDays(1):day.plusDays(1);
+            tap("切换到 "+other+"，待办 "+(other.isAfter(day)?1:0)+" 项");
+            check(ui.days.selected().equals(other),"select week cell");
+            tap("切换到 "+day+"，待办 1 项");
+            check(ui.days.selected().equals(day),"return via week cell");
             tap("完成 整理面试中的追问");
             check(hasText("已完成",View.FIND_VIEWS_WITH_TEXT),"finish deadline");
+            check(hasText("切换到 "+day+"，待办 0 项",View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION),"completion marker");
             tap("撤销完成 整理面试中的追问");
             check(hasText("点此编辑",View.FIND_VIEWS_WITH_TEXT),"reopen deadline");
             tap("查看 "+day.plusDays(1)+" 提交实验报告");
@@ -128,7 +141,7 @@ public final class ConsoleUi extends Instrumentation {
             check(ui.days.selected().equals(day)&&hasText("午餐",View.FIND_VIEWS_WITH_TEXT),"day back");
             tap("隐藏金额");
         }finally{
-            DayBook.remove(book,id);DayBook.remove(book,next);
+            DayBook.remove(book,id);DayBook.remove(book,next);DayBook.remove(book,far);
             book.getWritableDatabase().delete("study","subject=? AND stamp=?",new String[]{"数字电路",""+stamp});
         }
     }
@@ -154,6 +167,12 @@ public final class ConsoleUi extends Instrumentation {
             shot("today");
             tap("隐藏首页金额");check(shell.today.masked&&!shell.today.value.getText().toString().contains("42.50"),"mask");
             exerciseDay(book);
+            tap("终端");
+            dispatch("day");
+            check(shell.log.screen.getLast().out.contains("净支出 ¥42.50"),"terminal daily aggregate");
+            dispatch("ddl");
+            check(shell.log.screen.getLast().out.contains("0 项")&&
+                !shell.log.history.contains("ddl"),"no recall of deadline edits");
             tap("概览");check(ui.tab==0,"overview navigation");
             exerciseBudget(book,at);shot("overview");
             tap("查看餐饮支出 ¥18.50");
@@ -172,9 +191,9 @@ public final class ConsoleUi extends Instrumentation {
             check(book.summary(Period.current(true,at)).size()==7,"view filters never alter report");
             runOnMainSync(()->ui.ledger.reset());
             tap("自动化");check(ui.tab==2,"automation navigation");shot("settings");
-            tap("终端");check(shell.today.masked&&shell.log.welcome,"remember hidden amount");
+            tap("终端");tap("返回终端首页");check(shell.today.masked&&shell.log.welcome,"remember hidden amount");
             tap("显示首页金额");
-            tap("返回上次会话");check(shell.log.screen.size()==1&&!shell.log.welcome,"restore transcript");
+            tap("返回上次会话");check(shell.log.screen.size()==3&&!shell.log.welcome,"restore transcript");
         }finally{
             book.getWritableDatabase().delete("budgets",null,null);
             for(Row row:data)book.remove(row);
@@ -184,7 +203,14 @@ public final class ConsoleUi extends Instrumentation {
     void shot(String name)throws Exception{
         if(!capture)return;
         waitForIdleSync();SystemClock.sleep(900);
-        Bitmap image=getUiAutomation().takeScreenshot();
+        // Capture only this activity, without emulator system bars or notifications.
+        Bitmap[] buffer=new Bitmap[1];
+        runOnMainSync(()->{
+            View content=ui.findViewById(android.R.id.content);
+            buffer[0]=Bitmap.createBitmap(content.getWidth(),content.getHeight(),Bitmap.Config.ARGB_8888);
+            content.draw(new Canvas(buffer[0]));
+        });
+        Bitmap image=buffer[0];
         try(FileOutputStream out=new FileOutputStream(new File(ui.getExternalFilesDir(null),name+".png"))){
             if(image==null||!image.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException();
         }finally{if(image!=null)image.recycle();}

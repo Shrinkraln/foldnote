@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputFilter;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
@@ -23,17 +24,19 @@ import static io.qyh.wxbook.Ledger.*;
 final class DayPanel {
     private final Home a;
     private LocalDate pinned;
+    private boolean allOpen;
     private int shown=5,taskLimit=6;
     DayPanel(Home home){a=home;}
     static LocalDate today(){return LocalDate.now(Z);}
     LocalDate selected(){return pinned==null?today():pinned;}
     void restore(Bundle state){
+        allOpen=state.getBoolean("agenda");
         if(state.containsKey("day"))pinned=LocalDate.ofEpochDay(state.getLong("day"));
     }
-    void save(Bundle state){if(pinned!=null)state.putLong("day",pinned.toEpochDay());}
+    void save(Bundle state){state.putBoolean("agenda",allOpen);if(pinned!=null)state.putLong("day",pinned.toEpochDay());}
     void select(LocalDate d){
         pinned=d.equals(today())?null:d;
-        shown=5;taskLimit=6;
+        shown=5;taskLimit=6;allOpen=false;
     }
     void jump(LocalDate d){select(d);a.render(false);}
     void pick(LocalDate d,Consumer<LocalDate> result){
@@ -49,9 +52,35 @@ final class DayPanel {
         a.gap(line,8);
         line.addView(chip("+ DDL",BLACK,SEA,()->edit(null)));
     }
+    void week(LocalDate day,LocalDate today){
+        LocalDate monday=Agenda.monday(day);
+        int[] open=DayBook.week(a.book,monday);
+        LinearLayout strip=a.line();
+        a.body.addView(strip);
+        for(int i=0;i<7;i++){
+            LocalDate cell=monday.plusDays(i);
+            boolean active=day.equals(cell),now=today.equals(cell);
+            LinearLayout slot=a.col();slot.setGravity(Gravity.CENTER);
+            if(i>0)a.gap(strip,3);
+            a.flex(strip,slot);a.pad(slot,0,5,0,5);slot.setMinimumHeight(a.dp(58));
+            Ui.touch(slot,active?a.bg(SEA,12):now?Ui.border(a,PALE,SEA,12):a.bg(WHITE,12));
+            slot.setSelected(active);
+            String label=now?"今":String.valueOf("一二三四五六日".charAt(i));
+            TextView dow=a.label(label,11,active?BLACK:now?SEA:SUB,false);
+            TextView num=a.text(""+cell.getDayOfMonth(),16,active?BLACK:now?SEA:INK,true);
+            dow.setGravity(Gravity.CENTER);num.setGravity(Gravity.CENTER);
+            a.pad(dow,0,0,0,0);a.pad(num,0,2,0,3);slot.addView(dow);slot.addView(num);
+            View mark=new View(a);
+            int tint=active?BLACK:cell.isBefore(today)?GOLD:SEA;
+            if(open[i]>0)mark.setBackground(a.bg(tint,3));
+            slot.addView(mark,new LinearLayout.LayoutParams(a.dp(13),a.dp(3)));
+            Ui.tap(a,slot,"切换到 "+cell+"，待办 "+open[i]+" 项",()->jump(cell));
+        }
+    }
     void show(){
         LocalDate now=today(),day=selected();
-        DayBook data=new DayBook(a.book,day,now);
+        boolean hidden=a.pref.getBoolean(Today.MASK,false);
+        DayBook data=new DayBook(a.book,day,now,hidden?0:shown,taskLimit,allOpen);
         LinearLayout bar=a.line();a.gap(a.body,7);a.body.addView(bar);
         bar.addView(Ui.action(a,"prev",SUB,18,"前一天",()->jump(day.minusDays(1))));
         String label=date(time(day.atStartOfDay()),"yyyy.MM.dd  EEE");
@@ -60,7 +89,7 @@ final class DayPanel {
         a.flex(bar,date);
         bar.addView(Ui.action(a,"next",SUB,18,"后一天",()->jump(day.plusDays(1))));
 
-        boolean hidden=a.pref.getBoolean(Today.MASK,false);
+        week(day,now);
         LinearLayout top=a.card(DARK),row=a.line();top.addView(row);
         a.flex(row,a.label((day.equals(now)?"今日":"当日")+"净支出",14,SEA,true));
         row.addView(Ui.action(a,hidden?"hide":"eye",SUB,18,hidden?"显示金额":"隐藏金额",()->{
@@ -70,11 +99,12 @@ final class DayPanel {
         TextView money=a.text(hidden?"¥ ••••":"¥ "+fmt(data.totals.net()),27,INK,true);
         money.setMaxLines(1);money.setAutoSizeTextTypeUniformWithConfiguration(14,27,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         top.addView(money,new LinearLayout.LayoutParams(-1,a.dp(40)));
-        String stats="流水 "+data.entries.size()+" 笔   ·   学习 "+data.minutes+" 分钟";
+        String stats="流水 "+data.totals.size()+" 笔   ·   学习 "+data.minutes+" 分钟";
         a.small(top,stats);
         if(!hidden&&(data.totals.sum[IN]!=0||data.totals.sum[REFUND]!=0))
             a.small(top,"收入 ¥"+fmt(data.totals.sum[IN])+"   退款 ¥"+fmt(data.totals.sum[REFUND]));
 
+        if(data.totals.auto>0&&!hidden)a.small(top,data.totals.auto+" 笔通知预记，待核对");
         deadlines(data,day,now);
         LinearLayout items=a.card(WHITE);
         a.section(items,"当日流水");
@@ -85,7 +115,7 @@ final class DayPanel {
                 if(i>0)a.rule(items);
                 a.ledger.entry(items,data.entries.get(i),false);
             }
-            if(data.entries.size()>shown)items.addView(a.light("更多流水",()->{shown+=20;a.render(true);}));
+            if(data.totals.size()>shown)items.addView(a.light("更多流水",()->{shown+=20;a.render(true);}));
         }
         if(!data.activity.isEmpty()){
             LinearLayout log=a.card(WHITE);a.section(log,"学习与求职");
@@ -97,29 +127,41 @@ final class DayPanel {
 
     void deadlines(DayBook data,LocalDate day,LocalDate now){
         LinearLayout box=a.card(WHITE),head=a.line();box.addView(head);
-        a.flex(head,a.label("截止事项",16,INK,true));
-        int open=data.tasks.size()-data.completed;
-        head.addView(a.label(data.late>0?"逾期 "+data.late+"  ·  待办 "+open:"待办 "+open+"  ·  完成 "+data.completed,
-            13,data.late>0?GOLD:SUB,false));
-        if(data.tasks.isEmpty())a.small(box,"当天没有截止事项");
-        for(int i=0;i<Math.min(taskLimit,data.tasks.size());i++){
-            DayBook.Item task=data.tasks.get(i);
+        a.flex(head,a.label(allOpen?"全部待办":"截止事项",16,INK,true));
+        TextView scope=chip(allOpen?"返回当天":"全部待办  ›",SEA,PALE,()->{
+            allOpen=!allOpen;taskLimit=6;a.render(true);
+        });
+        scope.setContentDescription(allOpen?"返回当天事项":"查看全部待办");head.addView(scope);
+        int open=data.taskCount-data.completed;
+        if(data.taskCount==0)a.small(box,allOpen?"没有未完成的事项":"当天没有截止事项");
+        else{
+            String stats="待办 "+open+(allOpen?"":"   ·   完成 "+data.completed);
+            if(data.late>0)stats+="   ·   逾期 "+data.late;
+            box.addView(a.label(stats,13,data.late>0?GOLD:SUB,false));
+        }
+        for(DayBook.Item task:data.tasks){
             a.rule(box);
             LinearLayout line=a.line();box.addView(line);a.pad(line,0,5,0,5);
             boolean late=!task.done&&task.due.isBefore(now);
             LinearLayout content=a.col();
             TextView title=a.label(task.title,15,task.done?SUB:INK,!task.done);
             title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);content.addView(title);
-            content.addView(a.label(late?"已逾期 · "+task.due:task.done?"已完成":"点此编辑或改期",12,late?GOLD:SUB,false));
+            String detail=late?"已逾期 · "+task.due:task.done?"已完成":
+                allOpen?(task.due.equals(now)?"今天到期":task.due.toString()):"点此编辑或改期";
+            content.addView(a.label("#"+task.id+"  ·  "+detail,12,late?GOLD:SUB,false));
             Ui.tap(a,content,"编辑 "+task.title,()->edit(task));
             a.flex(line,content);a.gap(line,7);
             TextView toggle=chip(task.done?"撤销":"完成",task.done?SUB:SEA,task.done?BG:PALE,()->{
-                DayBook.complete(a.book,task.id,!task.done);a.render(true);
+                try{
+                    if(!DayBook.revise(a.book,task,task.title,task.due,!task.done))a.toast("事项已变更，请核对后重试");
+                    else if(!task.done&&(allOpen||late&&day.equals(now)))a.toast("已完成 #"+task.id+"，可在 "+task.due+" 撤销");
+                }catch(RuntimeException e){a.toast("未保存，请检查本机存储");}
+                a.render(true);
             });
             toggle.setContentDescription((task.done?"撤销完成 ":"完成 ")+task.title);line.addView(toggle);
         }
-        if(data.tasks.size()>taskLimit)box.addView(a.light("更多事项",()->{taskLimit+=20;a.render(true);}));
-        if(day.equals(now)){
+        if(data.taskCount>taskLimit)box.addView(a.light("更多事项",()->{taskLimit+=20;a.render(true);}));
+        if(!allOpen&&day.equals(now)){
             List<DayBook.Item> next=DayBook.upcoming(a.book,now);
             if(!next.isEmpty()){
                 a.rule(box);a.gap(box,5);a.small(box,"接下来");
@@ -150,13 +192,21 @@ final class DayPanel {
         AlertDialog.Builder dialog=new AlertDialog.Builder(a).setTitle(add?"新增截止事项":"编辑截止事项")
             .setView(box).setPositiveButton("保存",null).setNegativeButton("取消",null);
         if(!add)dialog.setNeutralButton("删除",(d,w)->a.confirm("删除截止事项？",item.title,"删除",()->{
-            DayBook.remove(a.book,item.id);a.render(true);
+            try{if(!DayBook.removeIfUnchanged(a.book,item))a.toast("事项已变更，未删除");}
+            catch(RuntimeException e){a.toast("未删除，请检查本机存储");}
+            a.render(true);
         }));
         AlertDialog d=dialog.show();
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String title=input.getText().toString().trim();
             if(title.isEmpty()){input.setError("请填写事项名称");return;}
-            try{DayBook.save(a.book,add?0:item.id,title,due[0]);}
+            try{
+                if(add)DayBook.save(a.book,0,title,due[0]);
+                else if(!DayBook.revise(a.book,item,title,due[0],item.done)){
+                    a.hideEditor(input);d.dismiss();a.render(true);a.toast("事项已变更，未覆盖最新内容");return;
+                }
+            }
+            catch(Cli.Bad invalid){input.setError(invalid.getMessage());return;}
             catch(RuntimeException ex){a.toast("未保存，请检查本机存储并重试");return;}
             a.hideEditor(input);d.dismiss();jump(due[0]);
         });

@@ -48,6 +48,20 @@ public class DeviceChecks extends Instrumentation {
                 result.putString("migration",retained?"PASS 4735 cents preserved"+
                     (legacyLive?", v1.3 live mode preserved":migratedSleep?", legacy sleep mode preserved":""):"Not seeded");
             }
+            try(android.database.Cursor extra=mock.rawQuery("SELECT id FROM deadlines WHERE title='seed-deadline' AND due='2021-01-02' AND done=0",null)){
+                if(extra.moveToFirst()){
+                    Desk d=new Desk(db);
+                    long at=1609459200000L;
+                    String info=d.run("local","","day",at,at);
+                    check(info.contains("47.35")&&info.contains("学习 30 分钟"),"1.9 entry and study");
+                    check(d.run("local","","ddl tm",at,at).contains("seed-deadline"),"1.9 DDL");
+                    check(d.run("local","","bud",at,at).contains("234.56"),"1.9 budget");
+                    result.putString("upgrade19","PASS budget, study and deadline preserved");
+                    mock.delete("deadlines","title='seed-deadline' AND due='2021-01-02'",null);
+                    mock.delete("study","subject='seed-course' AND stamp=1609459200000",null);
+                    mock.delete("budgets","category=-1 AND month=1609430400000 AND cents=23456",null);
+                }
+            }
             mock.beginTransaction();
             try{
                 db.wipe();
@@ -73,6 +87,9 @@ public class DeviceChecks extends Instrumentation {
                 testCli(db,mock);
                 testConsole(c,db,mock);
                 testBudget(db,mock);
+                agenda(c,db,mock);
+                aggregate(db,mock);
+                result.putString("workbench","PASS agenda, drafts, stale edits, pagination, weekly marks and 4096-row report equality");
             }finally{mock.endTransaction();}
             result.putString("passed","PASS "+count);
             finish(Activity.RESULT_OK,result);
@@ -106,7 +123,7 @@ public class DeviceChecks extends Instrumentation {
         check(d.run("local","","记账 午饭11，地铁3",t,t).contains("待记 2"),"multiple pending");
         receipt=d.run("local","","y",t,t);
         check(receipt.contains("剩余 ¥63.01")&&receipt.contains("本月餐饮  超出 ¥1.00")&&!receipt.contains("本月咖啡"),"batch affected scopes only");
-        Budget ui=BudgetStore.overview(sql,p,t,book.rows(p));
+        Budget ui=BudgetStore.overview(sql,p,t,book.summary(p));
         check(ui.lines.get(-1).used==book.summary(p).net(),"UI and report agree");
         check(ui.describe(-1).equals(d.run("wechat","budget05","bud",t,t)),"app and CLI agree");
         check(!book.summary(p).detail(p,t).contains("预算"),"no budget in report");
@@ -346,6 +363,97 @@ public class DeviceChecks extends Instrumentation {
             if(saved)restore.putBoolean(Pace.LEGACY,eco);else restore.remove(Pace.LEGACY);
             restore.commit();
         }
+    }
+    void agenda(Context ctx,Book b,android.database.sqlite.SQLiteDatabase sql)throws Exception{
+        b.wipe();sql.delete("deadlines",null,null);
+        Desk d=new Desk(b);
+        java.time.LocalDate day=java.time.LocalDate.of(2026,12,31),next=day.plusDays(1);
+        long now=time(day.atTime(18,30));
+        SharedPreferences p=Prefs.of(ctx);
+        check(!p.contains(BotService.ACCOUNT)&&!p.contains(BotService.OWNER)&&!p.contains(AgendaStore.ACCESS),"blank pairing");
+        b.put(new Row("agenda-a",now-900000,1850,OUT,0,"n","private memo",true));
+        b.put(new Row("agenda-b",now-1000,250,REFUND,0,"m"));
+        b.put(new Row("agenda-c",now-9000,3000,IN,15,"m"));
+        b.put(new Row("agenda-d",now-2000,30000,INTERNAL,17,"x"));
+        sql.execSQL("INSERT INTO study VALUES(?,?,?)",new Object[]{now,"private subject",40});
+        long old=DayBook.save(b,0,"previous",day.minusDays(1));
+        long today=DayBook.save(b,0,"private title",day);
+        check(d.run("local","","o c 1.25",now,now).contains("pending:"),"draft before ddl");
+        String local=d.run("local","","day",now,now);
+        check(local.contains("净支出 ¥16.00")&&local.contains("4 笔")&&local.contains("退款 ¥2.50")&&
+            local.contains("划转 ¥300.00")&&local.contains("收入 ¥30.00")&&local.contains("预记"),"summary math");
+        check(local.contains("学习 40 分钟")&&local.contains("待办 2")&&local.contains("含逾期 1")&&!local.contains("private"),"minimal day output");
+        check(d.run("local","","day tm",now,now).contains("暂无流水"),"no false zero");
+        check(d.run("local","","ddl late",now,now).contains("previous"),"late filter");
+        check(!d.run("local","","ddl d",now,now).contains("previous"),"exact date");
+        check(d.run("local","","ddl add 预习 .d tm",now,now).contains("2027-01-01"),"add across year");
+        check(d.run("local","","ddl add 预习 .d 20270101",now,now).startsWith("warn:"),"identical open duplicate");
+        check(d.run("local","","ddl done 9999999",now,now).startsWith("error:"),"missing id");
+        check(d.run("local","","ddl done "+old,now,now).contains("已完成"),"done");
+        check(d.run("local","","ddl done "+old,now,now).contains("已完成"),"done idempotent");
+        check(d.run("local","","ddl closed",now,now).contains("previous"),"closed");
+        check(d.run("local","","ddl mv "+old+" d",now,now).contains("先用"),"no silent reopen");
+        check(d.run("local","","ddl undo #"+old,now,now).contains("待办"),"undo");
+        check(d.run("local","","ddl mv "+old+" tm",now,now).contains("2027-01-01"),"reschedule");
+        check(DayBook.week(b,Agenda.monday(day))[4]==2,"Friday with two open across year");
+        check(d.run("local","","ddl add .d",now,now).startsWith("error:"),"missing option");
+        check(d.run("local","","pending",now,now).contains("1.25"),"accounting draft untouched");
+        DayBook.Item original=new DayBook(b,day,day).tasks.get(0);
+        check(original.id==today,"UI and terminal ids");
+        try{
+            p.edit().putString(BotService.ACCOUNT,"fixture").putString(BotService.OWNER,"paired-one").commit();
+            check(d.run("wechat","w-ddl-0","ddl",now,now).contains("已关闭"),"deny by default");
+            check(!d.run("wechat","w-day","day",now,now).contains("ddl"),"no counts before opt in");
+            check(d.run("wechat","w-block","ddl done "+today,now,now).startsWith("error:"),"cannot change before opt in");
+            check(!AgendaStore.allow(p,"other",true),"stale owner cannot opt in");
+            check(AgendaStore.allow(p,"paired-one",true),"allow current pair");
+            check(d.run("wechat","w-ddl-1","ddl d",now,now).contains("private title"),"paired view");
+            String change="ddl mv "+today+" tm";
+            check(d.run("wechat","w-ddl-2",change,now,now).startsWith("ok:"),"paired change");
+            check(d.run("wechat","w-ddl-2",change,now,now)==null,"duplicate replay");
+            check(!DayBook.revise(b,original,"new title",day,false)&&!DayBook.removeIfUnchanged(b,original),"stale UI edit and deletion");
+            check(d.run("local","","ddl tm",now,now).contains("private title"),"current edit retained");
+            check(d.run("wechat","w-ddl-3","ddl done "+today,now,now).startsWith("ok:"),"paired close");
+            check(DayBook.week(b,Agenda.monday(day))[4]==2,"completed marker removed");
+            p.edit().putString(BotService.OWNER,"paired-two").commit();
+            check(!AgendaStore.enabled(p),"no inheritance by other owner");
+            check(AgendaStore.allow(p,"paired-two",false)&&!p.contains(AgendaStore.ACCESS),"revocation");
+        }finally{
+            p.edit().remove(BotService.ACCOUNT).remove(BotService.OWNER).remove(AgendaStore.ACCESS).commit();
+        }
+        for(int i=1;i<=17;i++)DayBook.save(b,0,"task-"+i,next.plusDays(i));
+        String page=d.run("local","","ddl .p 2",now,now);
+        check(page.contains("2/3")&&page.contains("task-7")&&!page.contains("task-15")&&page.contains("hint: ddl .p 3"),"page 2");
+        check(d.run("local","","ddl .p 4",now,now).startsWith("error:"),"page overflow");
+        DayBook limited=new DayBook(b,day,day,0,6,true);
+        check(limited.entries.isEmpty()&&limited.totals.size()==4&&limited.tasks.size()==6&&limited.taskCount==19,"hidden amounts and limited preview");
+        check(!b.summary(Period.current(true,now)).detail(Period.current(true,now),now).contains("private"),"email privacy");
+        sql.delete("study","subject='private subject'",null);
+        sql.delete("deadlines",null,null);
+        b.wipe();
+    }
+    void aggregate(Book b,android.database.sqlite.SQLiteDatabase sql){
+        long now=time(java.time.LocalDateTime.parse("2026-12-30T10:00"));
+        Period p=Period.current(true,now);
+        Summary reference=new Summary();
+        String[] sources={"n","x","m","b"};
+        for(int i=0;i<4096;i++){
+            int k=i%4;
+            int[] ids=Types.ids(k);
+            int cat=ids[(i/4)%ids.length];
+            Row r=new Row("volume-"+i,now-i*1000L,i*13L+7,k,cat,sources[(i/7)%4],"withheld",true);
+            b.put(r);reference.add(r);
+        }
+        Summary result=b.summary(p);
+        check(result.size()==4096&&result.detail(p,now).equals(reference.detail(p,now)),"full report matches row-by-row");
+        check(java.util.Arrays.deepEquals(result.breakdown,reference.breakdown),"all category sums");
+        check(b.rows(p.from,p.to,4).size()==4&&b.rows(p.from,p.to,4).get(3).id.equals("volume-3"),"only last four");
+        DayBook sample=new DayBook(b,local(now).toLocalDate(),local(now).toLocalDate(),5,6,false);
+        check(sample.entries.size()==5&&sample.totals.size()==4096&&sample.totals.net()==reference.net(),"day preview bounded, totals complete");
+        sql.execSQL("INSERT INTO budgets VALUES(?,?,?)",new Object[]{Budget.TOTAL,p.from,500000L});
+        Budget budget=BudgetStore.overview(sql,p,now,result);
+        check(budget.lines.get(Budget.TOTAL).used==reference.net(),"full monthly budget");
+        b.wipe();
     }
     // Called inside the existing rolled-back test transaction.
     void calendar(Book book){

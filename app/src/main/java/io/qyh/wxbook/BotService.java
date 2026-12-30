@@ -44,7 +44,7 @@ public final class BotService extends Service {
     }
     static synchronized void unlink(Context c){
         pause(c);session=null;activeGate=null;
-        Prefs.of(c).edit().remove(ACCOUNT).remove(OWNER).remove(STATE).remove("wxCursor").remove("wxPair").remove("wxUntil")
+        Prefs.of(c).edit().remove(ACCOUNT).remove(OWNER).remove(AgendaStore.ACCESS).remove(STATE).remove("wxCursor").remove("wxPair").remove("wxUntil")
             .remove("wxError").remove("wxLast").remove("wxPoll").commit();
         Book.get(c).getWritableDatabase().delete("todo","channel='wechat'",null);
     }

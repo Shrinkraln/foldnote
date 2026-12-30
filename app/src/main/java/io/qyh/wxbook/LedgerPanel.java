@@ -58,7 +58,6 @@ final class LedgerPanel {
     }
     void show(){
         Period p=Period.current(a.month,System.currentTimeMillis()).plus(a.offset);
-        List<Row> entries=a.book.rows(p);
         LinearLayout tools=a.line();a.gap(a.body,9);a.body.addView(tools);
         LinearLayout selector=a.line();selector.setBackground(a.bg(WHITE,11));a.pad(selector,3,3,3,3);tools.addView(selector);
         for(int i=0;i<2;i++){
@@ -75,8 +74,8 @@ final class LedgerPanel {
         label.setContentDescription(p.span()+"，点按回到本期");a.flex(tools,label);
         Ui.Glyph next=Ui.action(a,"next",a.offset<0?SUB:0xff435365,18,"下一期",()->period(a.month,a.offset+1));
         next.setEnabled(a.offset<0);tools.addView(next);
-        if(a.tab==0)overview(p,a.book.summary(p,entries),entries);
-        else list(entries);
+        if(a.tab==0)overview(p,a.book.summary(p),a.book.rows(p.from,p.to,4));
+        else list(a.book.rows(p));
     }
     void list(List<Row> entries){
         LinearLayout bar=a.line();a.gap(a.body,8);a.body.addView(bar);
@@ -180,7 +179,7 @@ final class LedgerPanel {
         LinearLayout tools=a.line();a.gap(a.body,a.compact()?7:10);a.body.addView(tools);
         a.flex(tools,a.light("导入微信账单",a::choose));a.gap(tools,9);
         a.flex(tools,a.light("预览"+p.title(),()->a.preview(p,s)));
-        if(a.month)budgets.show(p,list);
+        if(a.month)budgets.show(p,s);
         else if(a.offset==0){
             a.gap(tools,9);
             TextView open=a.light("月预算",()->period(true,0));open.setContentDescription("打开本月预算");

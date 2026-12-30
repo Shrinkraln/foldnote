@@ -1,3 +1,5 @@
+Foldnote 1.10 · Android 9 (API 28), isolated x86 emulator with synthetic data.
+
 PASS: 41 assertions.
 CLI PASS: 175 assertions.
 SIMULATED 8h screen off 23:00-07:00 +08, 35s empty: eco=89, eco with battery saver=65, eco with quiet window=0 request starts. Not a battery measurement.
@@ -6,61 +8,44 @@ SIMULATED 1h, 35s per empty response, no messages: screen off eco=14, screen off
 SIMULATED 8h, 35s per empty response, no messages: screen off eco=89, screen off sleep=0, unlocked live=823, unlocked eco/sleep=579 request starts. Not a battery measurement.
 SIMULATED 24h, 35s per empty response, no messages: screen off eco=261, screen off sleep=0, unlocked live=2469, unlocked eco/sleep=1731 request starts. Not a battery measurement.
 BUDGET PASS: 76 assertions.
-INSTRUMENTATION_RESULT: seed=PASS 1.7, schema=3
-INSTRUMENTATION_CODE: -1
+AGENDA PASS: 90 assertions.
+
+INSTRUMENTATION_RESULT: seed=PASS 1.9, schema=5
+
 INSTRUMENTATION_RESULT: migration=PASS 4735 cents preserved, legacy sleep mode preserved
-INSTRUMENTATION_RESULT: passed=PASS 204
-INSTRUMENTATION_CODE: -1
-INSTRUMENTATION_RESULT: terminal=PASS 57
-INSTRUMENTATION_CODE: -1
-INSTRUMENTATION_STATUS: offline=waiting-for-reconnect
-INSTRUMENTATION_STATUS_CODE: 1
-INSTRUMENTATION_STATUS: display=turn-off
-INSTRUMENTATION_STATUS_CODE: 2
-INSTRUMENTATION_STATUS: display=turn-on
-INSTRUMENTATION_STATUS_CODE: 2
-INSTRUMENTATION_STATUS: display=unlock
-INSTRUMENTATION_STATUS_CODE: 2
-INSTRUMENTATION_STATUS: display=saver-dark
-INSTRUMENTATION_STATUS_CODE: 2
-INSTRUMENTATION_STATUS: display=saver-on
-INSTRUMENTATION_STATUS_CODE: 2
-INSTRUMENTATION_STATUS: display=saver-off
-INSTRUMENTATION_STATUS_CODE: 2
-INSTRUMENTATION_STATUS: display=saver-wake
-INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_RESULT: passed=PASS 268
+INSTRUMENTATION_RESULT: upgrade19=PASS budget, study and deadline preserved
+INSTRUMENTATION_RESULT: workbench=PASS agenda, drafts, stale edits, pagination, weekly marks and 4096-row report equality
+
+INSTRUMENTATION_RESULT: terminal=PASS 70
+
+INSTRUMENTATION_RESULT: dialogs=PASS 32
+
+INSTRUMENTATION_RESULT: agenda=PASS off by default, private day, opt in, one item after replay, group and outsider denied
 INSTRUMENTATION_RESULT: budget=PASS paired setter and query, duplicate ignored, outsiders and group unable to change limits
 INSTRUMENTATION_RESULT: expiry=PASS unpaired service stopped while offline, no network calls
 INSTRUMENTATION_RESULT: graph=PASS mock OAuth, refresh, self-only summary, week/month, no duplicate
-INSTRUMENTATION_RESULT: keyguard=PASS lit lock screen received no new polls, boost blocked
 INSTRUMENTATION_RESULT: offline=PASS no polls when offline, resumed on system callback
 INSTRUMENTATION_RESULT: quick=PASS terminal and ongoing notification, no restart or mode change
-INSTRUMENTATION_RESULT: quiet=PASS eco blocked when dark and on keyguard, unlock resumed the same session
 INSTRUMENTATION_RESULT: saver=PASS Android battery saver off/on/off recalculated idle wait, same worker
 INSTRUMENTATION_RESULT: screen=PASS real emulator screen cycle, no requests during sleep, automatic resume
 INSTRUMENTATION_RESULT: transport=PASS. All HTTP responses from local fixtures. No socket or real account.
-INSTRUMENTATION_RESULT: weixin=PASS QR + validation, 1 pair, 1 CLI entry, 6 replies, no outsider or group, replay, pause
-INSTRUMENTATION_CODE: -1
-Android 9 x86 emulator, release app 1.7 -> 1.8. Screen and connectivity toggled on this emulator with HTTP fixtures. No real accounts or physical battery measurements.
-Same signing certificate and requested permissions as 1.7.
-Clean rebuild: all 6 payload files byte-identical to signed APK (excluding META-INF signatures).
-Verifies
-Verified using v1 scheme (JAR signing): false
-Verified using v2 scheme (APK Signature Scheme v2): true
-Verified using v3 scheme (APK Signature Scheme v3): true
-Verified using v3.1 scheme (APK Signature Scheme v3.1): false
-Verified using v4 scheme (APK Signature Scheme v4): false
-Verified for SourceStamp: false
-Number of signers: 1
-Signer #1 certificate DN: CN=Shouzhi Local, O=Personal Tools
-Signer #1 certificate SHA-256 digest: 4db6ee7f7763df7ee35b350608083e74907968f7d8d71ddd6e95b5d4f7bbee33
-Signer #1 certificate SHA-1 digest: eb712ec73a42a40576c0164daf1c2e4e25dc6025
-Signer #1 certificate MD5 digest: f02833dcfcf26f10e760ecd3a3528862
-Signer #1 key algorithm: RSA
-Signer #1 key size (bits): 3072
-Signer #1 public key SHA-256 digest: e5edb4b7ff6f953d6f83683bc686510bf74cce44cbbaabe475616feffa4fc64e
-Signer #1 public key SHA-1 digest: 1de767e6f52299dd6711be23ef990a4173d3f2ee
-Signer #1 public key MD5 digest: 43f87b74db34e436310445ab5ed4a2cc
-Earlier dialog-based UI runs hit Android system process timeouts in SurfaceControl.finalize. The final version uses an inline editor.
-The HTTP and power checks used the same budget and transport code before the inline UI changes. Upgrade, database and UI checks used the final APK.
-Default source build without an Outlook address digest compiled separately. The personalized digest is absent from that APK.
+INSTRUMENTATION_RESULT: weixin=PASS QR + validation, 1 pair, 1 CLI entry, 10 replies, no outsider or group, replay, pause
+
+Swipe lock was disabled in the first service run. Repeated WireChecks with a swipe lock on the signed personal build and mock WeChat transport, with mail disabled.
+
+INSTRUMENTATION_RESULT: keyguard=PASS lit lock screen received no new polls, boost blocked
+INSTRUMENTATION_RESULT: quiet=PASS eco blocked when dark and on keyguard, unlock resumed the same session
+INSTRUMENTATION_RESULT: screen=PASS real emulator screen cycle, no requests during sleep, automatic resume
+
+Upgrade script PASS: tested 1.9 -> 1.10 and refused a repeated run on an emulator with an installed application before any changes.
+
+The upgrade, data and UI tests used the signed personal build. The combined WeChat and Outlook tests used a build with a synthetic mail recipient.
+No real credentials, payments, emails, model calls, physical devices or measured battery data were used in the tests.
+
+APK PASS io.qyh.wxbook 1.10 (11), signature and payload verified
+Upgrade metadata PASS 1.9 -> 1.10, same permissions and signing certificate
+Clean rebuild PASS 6 files, excluding signing metadata
+SHA-256 5363f39fbd56a7eb10cdd30128a5e43954622d62cc23b7c253850c8ae9508109
+
+Negative checks PASS: rejected a different build payload and a mismatched manifest version.

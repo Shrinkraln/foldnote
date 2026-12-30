@@ -9,11 +9,12 @@ final class Cli {
     static final String HELP=Terminal.HELP, QUERY=Terminal.QUERY, RECORD=Terminal.RECORD;
     static final String[] SAMPLES={"o f 9.49 华莱士","i pay 3000","r shop 59","m cash 200"};
     static final String USAGE="usage: help [CMD] | cat [DIR]";
-    enum Op { HELP, ADD, COMMIT, CANCEL, PENDING, LIST, TOTAL, BUDGET, STATUS, POWER, SESSION }
+    enum Op { HELP, ADD, COMMIT, CANCEL, PENDING, LIST, TOTAL, AGENDA, BUDGET, STATUS, POWER, SESSION }
     Op op;
     int kind=-1,cat=-1,limit=5;
     long at,amount,from=0,to=Long.MAX_VALUE;
     boolean direct,verbose;
+    Agenda agenda;
     QuietHours quiet; // null reads the current schedule, OFF explicitly disables it
     String memo="",title="",help="";
     private Cli(Op op){this.op=op;}
@@ -39,7 +40,7 @@ final class Cli {
     }
     static boolean accepts(String s){
         String x=first(s);
-        return Types.kind(x)>=0||x.matches("help|man|[.]h|[.]help|cat|cats|ls|sum|bud|budget|ok|y|cancel|n|pending|clear|history|status|power|version|[.]version");
+        return Types.kind(x)>=0||x.matches("help|man|[.]h|[.]help|cat|cats|ls|sum|day|ddl|bud|budget|ok|y|cancel|n|pending|clear|history|status|power|version|[.]version");
     }
     static boolean write(String s){return Types.kind(first(s))>=0;}
     // Quoted strings stay one argument. No substitutions or escape sequences.
@@ -77,6 +78,8 @@ final class Cli {
         if(topic.matches("y|n|ok|cancel|pending"))return info(Terminal.DRAFT);
         if(topic.equals("zh"))return info(Terminal.ZH);
         if(topic.matches("history|clear"))return info("usage: history | history .c | clear\n# 仅限本机终端\n# clear 清屏，history .c 同时清除输入历史\n# 不删除账目或草稿");
+        if(topic.equals("ddl"))return info(Agenda.MAN);
+        if(topic.equals("day"))return info(Agenda.DAY);
         if(topic.matches("bud|budget"))return info(Budget.MAN);
         if(topic.equals("power"))return info(Pace.MAN);
         if(topic.equals("status"))return info("usage: status\n# 查看本机服务状态，不连接外部服务");
@@ -102,6 +105,9 @@ final class Cli {
             if(!t.isEmpty()&&!(head.equals("history")&&t.size()==1&&t.get(0).equals(".c")))
                 throw new Bad("usage: clear | history [.c]");
             Cli r=new Cli(Op.SESSION);r.title=head+(t.isEmpty()?"":" .c");return r;
+        }
+        if(head.matches("day|ddl")){
+            Cli r=new Cli(Op.AGENDA);r.agenda=Agenda.parse(head,t,at,now);return r;
         }
         if(head.matches("bud|budget")){
             Cli r=new Cli(Op.BUDGET);Budget.parse(r,t,at,now);return r;
