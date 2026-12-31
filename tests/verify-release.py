@@ -48,7 +48,7 @@ def payload(path):
                 raise ValueError("Unexpected private file in APK")
             if re.fullmatch(r"classes\d*\.dex", name):
                 dex = z.read(name)
-                for cls in ("ConsoleUi", "WireChecks", "DeviceChecks", "DayDialogs", "UpgradeSeed"):
+                for cls in ("ConsoleUi", "WireChecks", "DeviceChecks", "DayDialogs", "BackupChecks", "BackupFlow", "TestDocument", "UpgradeSeed"):
                     require(("Lio/qyh/wxbook/" + cls + ";").encode() not in dex,
                             "Found instrumentation code in the application")
         return {n: hashlib.sha256(z.read(n)).digest() for n in names

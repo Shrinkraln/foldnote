@@ -44,10 +44,13 @@ final class Book extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE gaps (id TEXT PRIMARY KEY, stamp INTEGER)");
         db.execSQL("CREATE TABLE matches (official TEXT PRIMARY KEY, provisional TEXT UNIQUE)");
     }
-    void put(Row r){
+    static ContentValues values(Row r){
         ContentValues v=new ContentValues();v.put("id",r.id);v.put("stamp",r.at);v.put("cents",r.amt);
         v.put("kind",r.kind);v.put("cat",r.cat);v.put("source",r.src);v.put("memo",r.memo);v.put("marked",r.marked?1:0);
-        if(getWritableDatabase().insertWithOnConflict("entries",null,v,SQLiteDatabase.CONFLICT_REPLACE)==-1)throw new SQLiteException("entry write failed");
+        return v;
+    }
+    void put(Row r){
+        if(getWritableDatabase().insertWithOnConflict("entries",null,values(r),SQLiteDatabase.CONFLICT_REPLACE)==-1)throw new SQLiteException("entry write failed");
     }
     void remove(Row r){
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();

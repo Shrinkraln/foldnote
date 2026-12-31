@@ -5,7 +5,7 @@ import static io.qyh.wxbook.Ledger.*;
 
 /** Plain text shared with WeChat. The prompt is a display convention, never a shell. */
 final class Terminal {
-    static final String VERSION="1.10", PROMPT="wx@book:~$ ";
+    static final String VERSION="1.11", PROMPT="wx@book:~$ ";
     static final String EMPTY="warn: 没有待确认的草稿，可能已过期";
     static final String CANCEL="ok: 已取消本对话的草稿";
     static final String CONFIRM="save? [y/n]  10 分钟内确认";
@@ -29,7 +29,7 @@ final class Terminal {
         "  help zh    中文指令\n\n"+
         "examples\n"+
         "$ o f 9.49 华莱士\n$ i pay 3000\n$ sum m .c f";
-    static final String LOCAL_HELP="\n\nlocal\n  power now  快速收信 2 分钟\n  power quiet  定时停收\n  history    输入历史\n  clear      清屏，不删账\n  Tab  补全    ↑ ↓  回看";
+    static final String LOCAL_HELP="\n\nlocal\n  backup     加密备份\n  restore    预览恢复\n  power now  快速收信 2 分钟\n  power quiet  定时停收\n  history    输入历史\n  clear      清屏，不删账\n  Tab  补全    ↑ ↓  回看";
     static final String ZH=
         "usage: 每次发送一条指令\n"+
         "  记账 午饭18，咖啡14，地铁3\n  确认记账 / 取消\n"+

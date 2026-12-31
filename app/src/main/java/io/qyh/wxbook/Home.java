@@ -24,7 +24,9 @@ import static io.qyh.wxbook.Ledger.*;
 public final class Home extends Activity {
     static final int INK=0xffecf1f7,SUB=0xff9aaabd,SEA=0xff69e8ba,PALE=0xff183934,
         DARK=0xff142c31,GOLD=0xffffc575,WHITE=0xff161f2b,BG=0xff0c121c,RED=0xffff9489,
-        BLUE=0xff8dcaff,LINE=0xff263342,BLACK=0xff082117,TERM=4,WORK=5;
+        BLUE=0xff8dcaff,LINE=0xff263342,BLACK=0xff082117,TERM=4,WORK=5,BACKUP=6;
+    final BackupPanel backups=new BackupPanel(this);
+    final UndoBar undo=new UndoBar(this);
     final DayPanel days=new DayPanel(this);
     final LedgerPanel ledger=new LedgerPanel(this);
     static final ExecutorService work=Executors.newSingleThreadExecutor();
@@ -46,7 +48,8 @@ public final class Home extends Activity {
         head=col();root.addView(head);
         sc=new ScrollView(this);sc.setFillViewport(false);
         body=col();pad(body,18,8,18,22);sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
-        dock=col();root.addView(dock);
+        backups.resume(getLastNonConfigurationInstance());
+        dock=col();root.addView(dock);undo.attach(root);
         nav=line();nav.setBackgroundColor(0xff111a25);pad(nav,4,1,4,2);root.addView(nav);
         // Changing child visibility inside onLayout can leave empty bars until
         // the next input event. Do the compact layout in the following UI turn.
@@ -63,7 +66,12 @@ public final class Home extends Activity {
         callback(getIntent());
     }
     @Override public void onSaveInstanceState(Bundle s){super.onSaveInstanceState(s);days.save(s);s.putInt("tab",tab);s.putInt("offset",offset);s.putBoolean("month",month);s.putInt("filter",ledger.kind);s.putInt("category",ledger.category);}
-    @Override protected void onDestroy(){if(panel.login!=null)panel.login.cancel();unregisterReceiver(updated);super.onDestroy();}
+    @Override public Object onRetainNonConfigurationInstance(){return backups.retain();}
+    @Override public void onBackPressed(){
+        if(tab==BACKUP)go(2);else super.onBackPressed();
+    }
+    @Override protected void onStop(){undo.clear();super.onStop();}
+    @Override protected void onDestroy(){backups.close();undo.clear();if(panel.login!=null)panel.login.cancel();unregisterReceiver(updated);super.onDestroy();}
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);callback(i);}
     // One UI callback while visible. No alarm, wake lock or background refresh.
     final Runnable dayChange=new Runnable(){
@@ -173,7 +181,7 @@ public final class Home extends Activity {
         String[] labels={"概览","流水","自动化","助手","终端","工作台"};
         String[] icons={"pie","ledger","sliders","bot","terminal","calendar"};
         for(int n:new int[]{TERM,WORK,0,1,2,3}){
-            boolean selected=n==tab;
+            boolean selected=n==tab||n==2&&tab==BACKUP;
             LinearLayout link=col();link.setGravity(Gravity.CENTER);pad(link,0,7,0,4);
             int tint=selected?SEA:SUB;
             link.addView(Ui.glyph(this,icons[n],tint,22),new LinearLayout.LayoutParams(dp(22),dp(22)));
@@ -189,9 +197,11 @@ public final class Home extends Activity {
     void heading(){
         LinearLayout row=line();pad(row,17,2,14,4);head.addView(row);row.setMinimumHeight(dp(51));
         row.addView(text("~/",17,SEA,true));gap(row,6);
-        String[] names={"概览","流水","自动化","助手","终端","工作台"};
+        String[] names={"概览","流水","自动化","助手","终端","工作台","备份与恢复"};
         TextView title=label(names[tab],19,INK,true);flex(row,title);
         if(tab==WORK)days.header(row);
+        else if(tab==2)row.addView(days.chip("备份与恢复",SEA,PALE,()->go(BACKUP)));
+        else if(tab==BACKUP)row.addView(days.chip("返回自动化",SEA,PALE,()->go(2)));
         else if(tab<2){
             if(tab==1)row.addView(Ui.action(this,"search",SUB,20,"查找流水",ledger::search));
             TextView add=button("+ 手记",SEA,PALE,()->edit(null));
@@ -210,6 +220,7 @@ public final class Home extends Activity {
         heading();
         if(tab==WORK)days.show();
         else if(tab==2)settings();
+        else if(tab==BACKUP)backups.show();
         else if(tab==3)panel.show();
         else ledger.show();
         final int screen=tab;
@@ -246,6 +257,7 @@ public final class Home extends Activity {
     }
     @Override protected void onActivityResult(int request,int code,Intent data){
         super.onActivityResult(request,code,data);
+        if(request==BackupPanel.SAVE||request==BackupPanel.READ){backups.result(request,code,data);return;}
         if(request!=80||code!=RESULT_OK||data==null||data.getData()==null)return;
         Uri uri=data.getData();
         if(!"content".equals(uri.getScheme())){info("无法打开","请通过系统文件管理器选择账单。");return;}
@@ -264,7 +276,7 @@ public final class Home extends Activity {
             runOnUiThread(()->{if(!isDestroyed())confirm("导入 "+file.rows.size()+" 笔微信流水？",span+"\n忽略 "+file.ignored+" 行（如非收支、重复或失败），无法识别 "+file.invalid+" 行。\n\n同额、同方向且相差不超过 2 分钟的通知或手记，将逐笔替换为账单记录。匹配成功后保留你明确指定的分类和备注。","确认导入",()->task(()->{
                 int[] result=book.importAll(file.rows);
                 pref.edit().putLong("importTime",System.currentTimeMillis()).apply();
-                runOnUiThread(()->{offset=Math.min(0,shift);month=true;tab=0;});
+                runOnUiThread(()->{undo.clear();offset=Math.min(0,shift);month=true;tab=0;});
                 return "新增账单 "+result[0]+" 笔，其中替换预记或手记 "+result[1]+" 笔。已存在 "+(file.rows.size()-result[0])+" 笔。\n如需补发，切换到对应月份，点「预览月报」。";
             }));});
             return null;
@@ -322,7 +334,11 @@ public final class Home extends Activity {
         ScrollView view=new ScrollView(this);view.addView(l);
         AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(row==null?"补记微信流水":"更正 · "+row.source()).setView(view)
             .setNegativeButton("取消",null).setPositiveButton("保存",null);
-        if(row!=null)b.setNeutralButton("删除",(v,w)->confirm("删除这笔记录？","删除后可通过原账单重新导入。","删除",()->{book.remove(row);render(true);}));
+        if(row!=null)b.setNeutralButton("删除",(v,w)->confirm("删除这笔记录？","删除后留在折页，可在 30 秒内撤销最近一次删除。","删除",()->{
+            try{undo.offer("流水",Changes.erase(book,row));}
+            catch(RuntimeException problem){toast("删除失败，请检查存储空间");}
+            render(true);
+        }));
         AlertDialog a=b.create();a.show();a.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             try{
                 long amount=fen(input.getText().toString().trim()),at=time(chosen[0]);
@@ -332,7 +348,11 @@ public final class Home extends Activity {
                 if(lastKind[0]!=kind){toast("请先核对分类");return;}
                 int cat=Types.ids(kind)[category.getSelectedItemPosition()];
                 Row out=new Row(row==null?"m"+UUID.randomUUID():row.id,at,amount,kind,cat,row==null?"m":row.src,memo.getText().toString().trim(),true);
-                book.put(out);a.dismiss();
+                if(row==null)book.put(out);
+                else if(!Changes.edit(book,row,out)){
+                    a.dismiss();render(true);toast("流水已变更或已被账单替换，请重新核对");return;
+                }
+                a.dismiss();
                 if(tab==WORK)days.select(local(at).toLocalDate());
                 else if(row==null){ledger.reset();month=true;offset=(int)java.time.temporal.ChronoUnit.MONTHS.between(YearMonth.now(Z),YearMonth.from(local(at)));}
                 render(false);toast("已保存");
@@ -399,12 +419,20 @@ public final class Home extends Activity {
             gap(schedule,8);schedule.addView(light(enabled?"暂停自动寄送":"恢复自动寄送",()->{Timer.enable(this,!enabled);render(true);}));
         }
         LinearLayout file=card(WHITE);section(file,"账单与隐私");
-        small(file,"本机私有数据库 · 人民币 · 暂不云备份。卸载前请保留微信导出的原始表格。");
+        small(file,"账本保存在本机。换机或卸载前请先创建加密备份，并保留微信原始表格。");
         if(pref.contains("importTime"))small(file,"上次导入  "+date(pref.getLong("importTime",0),"yyyy-MM-dd HH:mm"));
         gap(file,7);file.addView(light("导入微信 XLSX",this::choose));
-        file.addView(button("清空本机流水",RED,WHITE,()->confirm("永久清空账本？","所有流水、预记、匹配记录和历月预算都会删除。将暂停预记和定时寄送，邮箱仍保持绑定。","清空",()->{
-            Timer.enable(this,false);pref.edit().putBoolean("capture",false).remove("lastSignal").remove("importTime").remove("captureError").apply();book.wipe();panel.forget();render(true);
-        })));
+        gap(file,6);file.addView(light("管理加密备份",()->go(BACKUP)));
+        file.addView(button("清空本机流水",RED,WHITE,()->new AlertDialog.Builder(this)
+            .setTitle("永久清空账本？")
+            .setMessage("将删除所有流水、预记、账单匹配、记账草稿和历月预算。暂停预记和定时寄送，保留邮箱绑定及工作台记录。清空无法撤销。")
+            .setNeutralButton("先备份",(d,w)->go(BACKUP)).setNegativeButton("取消",null)
+            .setPositiveButton("清空",(d,w)->{
+                try{book.wipe();}catch(RuntimeException e){toast("未清空，请检查本机存储");return;}
+                undo.clear();Timer.enable(this,false);
+                pref.edit().putBoolean("capture",false).remove("lastSignal").remove("importTime").remove("captureError").apply();
+                panel.forget();render(true);
+            }).show()));
     }
     void access(){
         try{startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}

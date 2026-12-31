@@ -183,6 +183,15 @@ final class ConsolePanel {
         hint("");
         if(clearInput)panel.editor.setText("");
         else if(amountPad)keyboardType(false);
+        String verb=Cli.first(input);
+        if(verb.equals("backup")||verb.equals("restore")){
+            if(!Terminal.strip(input).equalsIgnoreCase(verb)){
+                hint("usage: "+verb+"  ·  请勿在命令行输入口令");return;
+            }
+            a.go(Home.BACKUP);
+            if(verb.equals("restore"))a.backups.choose();
+            return;
+        }
         if(log.local(input)){redraw();return;}
         a.busy=true;a.progress.setVisibility(View.VISIBLE);
         Home.work.execute(()->{

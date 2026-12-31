@@ -2,14 +2,14 @@
 # Run only on a fresh, throwaway Android 9 emulator. No real accounts or network requests.
 set -euo pipefail
 if [[ $# != 2 ]]; then
-    echo "Usage: bash tests/verify-upgrade.sh previous-1.9.apk current.apk" >&2
+    echo "Usage: bash tests/verify-upgrade.sh previous.apk current.apk" >&2
     exit 2
 fi
 here="$(cd "$(dirname "$0")" && pwd)"
 out="$here/../build/instrumentation"
 test -s "$out/check.apk" || { echo 'Build tests/device/build-test.sh first.' >&2; exit 1; }
 python3 "$here/verify-release.py" "$2" --previous "$1" | tee "$out/metadata.log"
-grep -q '^Upgrade metadata PASS 1\.9 -> ' "$out/metadata.log"
+grep -Eq '^Upgrade metadata PASS 1\.(9|10) -> ' "$out/metadata.log"
 
 # Pin the same emulator for every operation, even if another device later connects.
 serial=$(adb -e get-serialno)
@@ -32,10 +32,10 @@ run_suite() {
 }
 device install "$1"
 device install "$out/check.apk"
-run_suite UpgradeSeed 'seed=PASS 1.9, schema=5'
+run_suite UpgradeSeed 'seed=PASS 1[.][0-9]*, schema=5'
 device install -r "$2"
 run_suite DeviceChecks 'passed=PASS'
 grep -q 'migration=PASS' "$out/DeviceChecks.log"
-grep -q 'upgrade19=PASS' "$out/DeviceChecks.log"
+grep -q 'upgradeSeed=PASS' "$out/DeviceChecks.log"
 grep -q 'workbench=PASS' "$out/DeviceChecks.log"
 echo 'Upgrade checks passed. Synthetic data remains in this disposable emulator.'

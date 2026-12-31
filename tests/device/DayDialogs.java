@@ -135,10 +135,16 @@ public final class DayDialogs extends Instrumentation {
                 onPage("撤销完成 修改后的事项",false);
                 check(new DayBook(book,day,today).completed==1,"completion saved");
                 onPage("撤销完成 修改后的事项",true);
+                long originalId=new DayBook(book,day,day).tasks.get(0).id;
                 onPage("编辑 修改后的事项",true);
                 node("编辑截止事项");click("删除");node("删除截止事项？");click("删除");
                 onPage("当天没有截止事项",false);
                 check(count(db,"SELECT count(*) FROM deadlines")==0,"confirmed delete");
+                onPage("撤销刚才的删除",true);
+                onPage("完成 修改后的事项",false);
+                DayBook recovered=new DayBook(book,day,day);
+                check(recovered.tasks.size()==1&&recovered.tasks.get(0).id==originalId
+                    &&!recovered.tasks.get(0).done,"undo restored the same open task and date");
                 onPage("+ 手记",true);node(day.toString());
                 type("金额（元）","12.34");
                 click("保存");onPage("¥ 12.34",false);

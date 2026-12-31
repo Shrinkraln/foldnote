@@ -53,10 +53,10 @@ public class DeviceChecks extends Instrumentation {
                     Desk d=new Desk(db);
                     long at=1609459200000L;
                     String info=d.run("local","","day",at,at);
-                    check(info.contains("47.35")&&info.contains("学习 30 分钟"),"1.9 entry and study");
-                    check(d.run("local","","ddl tm",at,at).contains("seed-deadline"),"1.9 DDL");
-                    check(d.run("local","","bud",at,at).contains("234.56"),"1.9 budget");
-                    result.putString("upgrade19","PASS budget, study and deadline preserved");
+                    check(info.contains("47.35")&&info.contains("学习 30 分钟"),"legacy entry and study");
+                    check(d.run("local","","ddl tm",at,at).contains("seed-deadline"),"legacy DDL");
+                    check(d.run("local","","bud",at,at).contains("234.56"),"legacy budget");
+                    result.putString("upgradeSeed","PASS budget, study and deadline preserved");
                     mock.delete("deadlines","title='seed-deadline' AND due='2021-01-02'",null);
                     mock.delete("study","subject='seed-course' AND stamp=1609459200000",null);
                     mock.delete("budgets","category=-1 AND month=1609430400000 AND cents=23456",null);

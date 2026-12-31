@@ -21,7 +21,7 @@ final class ConsoleSession {
     }
     // Give arrow-up a draft instead of a second one-step write.
     static String recallable(String cmd){
-        if(cmd.isEmpty()||cmd.matches("(?i)power\\s+.*")||Cli.first(cmd).matches("y|n|ok|cancel|history|clear|ddl|bud|budget"))return "";
+        if(cmd.isEmpty()||cmd.matches("(?i)power\\s+.*")||Cli.first(cmd).matches("y|n|ok|cancel|history|clear|ddl|bud|budget|backup|restore"))return "";
         if(Cli.write(cmd))return cmd.replaceAll("(?i)(^|[\\s\\p{Zs}])(?:[.。．]|--?)y(?:es)?(?=$|[\\s\\p{Zs}])","").trim();
         return cmd;
     }
@@ -58,7 +58,7 @@ final class ConsoleSession {
     }
 
     static final String[] WORDS={"out","in","ref","mv","pending","cancel","ok","ls","sum","cat",
-        "power","bud","day","ddl","status","help","man","history","clear","version"};
+        "power","bud","day","ddl","status","help","man","history","clear","version","backup","restore"};
     static List<String> complete(String input){
         // Only complete the last token; never rewrite notes or submit a command.
         if(input.length()>512||input.contains("\n")||input.contains("\"")||input.contains("'")||input.contains("“"))

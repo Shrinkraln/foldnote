@@ -1,4 +1,5 @@
-Foldnote 1.10 · Android 9 (API 28), isolated x86 emulator with synthetic data.
+Foldnote 1.11 / 2026-12-31
+Local JVM tests and Android 9 (API 28) x86 emulators with synthetic data.
 
 PASS: 41 assertions.
 CLI PASS: 175 assertions.
@@ -9,43 +10,46 @@ SIMULATED 8h, 35s per empty response, no messages: screen off eco=89, screen off
 SIMULATED 24h, 35s per empty response, no messages: screen off eco=261, screen off sleep=0, unlocked live=2469, unlocked eco/sleep=1731 request starts. Not a battery measurement.
 BUDGET PASS: 76 assertions.
 AGENDA PASS: 90 assertions.
+VAULT PASS: 51 assertions.
 
-INSTRUMENTATION_RESULT: seed=PASS 1.9, schema=5
+Signed personal build / in-place upgrade from 1.10
 
+INSTRUMENTATION_RESULT: seed=PASS 1.10, schema=5
 INSTRUMENTATION_RESULT: migration=PASS 4735 cents preserved, legacy sleep mode preserved
 INSTRUMENTATION_RESULT: passed=PASS 268
-INSTRUMENTATION_RESULT: upgrade19=PASS budget, study and deadline preserved
+INSTRUMENTATION_RESULT: upgradeSeed=PASS budget, study and deadline preserved
 INSTRUMENTATION_RESULT: workbench=PASS agenda, drafts, stale edits, pagination, weekly marks and 4096-row report equality
+INSTRUMENTATION_RESULT: backup=PASS 42
+
+INSTRUMENTATION_RESULT: backup=PASS 42
+
+INSTRUMENTATION_RESULT: flow=PASS 15 checks, app dialogs, encrypted provider write/read, preview and restore
+
+INSTRUMENTATION_RESULT: cancel=PASS 16 checks, occupied preview, inline password rejected, no change on cancel
+
+BackupFlow used the production dialogs, key derivation, encryption, file I/O, readback and database.
+The picker was intercepted by the test APK and returned a temporary document from a local test provider.
+
+Signed personal build / fresh installation
 
 INSTRUMENTATION_RESULT: terminal=PASS 70
 
-INSTRUMENTATION_RESULT: dialogs=PASS 32
+INSTRUMENTATION_RESULT: dialogs=PASS 35
+
+Separate test build bound to a synthetic recipient / simulated WeChat and Microsoft Graph
 
 INSTRUMENTATION_RESULT: agenda=PASS off by default, private day, opt in, one item after replay, group and outsider denied
 INSTRUMENTATION_RESULT: budget=PASS paired setter and query, duplicate ignored, outsiders and group unable to change limits
-INSTRUMENTATION_RESULT: expiry=PASS unpaired service stopped while offline, no network calls
 INSTRUMENTATION_RESULT: graph=PASS mock OAuth, refresh, self-only summary, week/month, no duplicate
-INSTRUMENTATION_RESULT: offline=PASS no polls when offline, resumed on system callback
-INSTRUMENTATION_RESULT: quick=PASS terminal and ongoing notification, no restart or mode change
-INSTRUMENTATION_RESULT: saver=PASS Android battery saver off/on/off recalculated idle wait, same worker
-INSTRUMENTATION_RESULT: screen=PASS real emulator screen cycle, no requests during sleep, automatic resume
 INSTRUMENTATION_RESULT: transport=PASS. All HTTP responses from local fixtures. No socket or real account.
 INSTRUMENTATION_RESULT: weixin=PASS QR + validation, 1 pair, 1 CLI entry, 10 replies, no outsider or group, replay, pause
 
-Swipe lock was disabled in the first service run. Repeated WireChecks with a swipe lock on the signed personal build and mock WeChat transport, with mail disabled.
+No physical device, vendor file manager, cloud storage, actual credentials, real payments, live mailbox or model calls were used.
+Power simulations do not measure battery consumption.
 
-INSTRUMENTATION_RESULT: keyguard=PASS lit lock screen received no new polls, boost blocked
-INSTRUMENTATION_RESULT: quiet=PASS eco blocked when dark and on keyguard, unlock resumed the same session
-INSTRUMENTATION_RESULT: screen=PASS real emulator screen cycle, no requests during sleep, automatic resume
-
-Upgrade script PASS: tested 1.9 -> 1.10 and refused a repeated run on an emulator with an installed application before any changes.
-
-The upgrade, data and UI tests used the signed personal build. The combined WeChat and Outlook tests used a build with a synthetic mail recipient.
-No real credentials, payments, emails, model calls, physical devices or measured battery data were used in the tests.
-
-APK PASS io.qyh.wxbook 1.10 (11), signature and payload verified
-Upgrade metadata PASS 1.9 -> 1.10, same permissions and signing certificate
+APK PASS io.qyh.wxbook 1.11 (12), signature and payload verified
+Upgrade metadata PASS 1.10 -> 1.11, same permissions and signing certificate
 Clean rebuild PASS 6 files, excluding signing metadata
-SHA-256 5363f39fbd56a7eb10cdd30128a5e43954622d62cc23b7c253850c8ae9508109
+SHA-256 f8b6511c874285b9f5ba8d6b24c2a8696dc0de82fb6d2dce2ada438082dc46ff
 
-Negative checks PASS: rejected a different build payload and a mismatched manifest version.
+Negative checks PASS. Rejected a different build payload and a mismatched manifest version.

@@ -192,7 +192,7 @@ final class DayPanel {
         AlertDialog.Builder dialog=new AlertDialog.Builder(a).setTitle(add?"新增截止事项":"编辑截止事项")
             .setView(box).setPositiveButton("保存",null).setNegativeButton("取消",null);
         if(!add)dialog.setNeutralButton("删除",(d,w)->a.confirm("删除截止事项？",item.title,"删除",()->{
-            try{if(!DayBook.removeIfUnchanged(a.book,item))a.toast("事项已变更，未删除");}
+            try{a.undo.offer("事项",Changes.erase(a.book,item));}
             catch(RuntimeException e){a.toast("未删除，请检查本机存储");}
             a.render(true);
         }));

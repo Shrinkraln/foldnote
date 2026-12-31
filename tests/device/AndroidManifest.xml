@@ -1,9 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.qyh.wxbook.checks">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
-  <application android:label="Local checks"/>
+  <application android:label="Local checks">
+    <provider android:name="io.qyh.wxbook.TestDocument" android:authorities="io.qyh.wxbook.checks.document" android:exported="true"/>
+  </application>
   <instrumentation android:name="io.qyh.wxbook.UpgradeSeed" android:targetPackage="io.qyh.wxbook"/>
   <instrumentation android:name="io.qyh.wxbook.WireChecks" android:targetPackage="io.qyh.wxbook"/>
   <instrumentation android:name="io.qyh.wxbook.DeviceChecks" android:targetPackage="io.qyh.wxbook"/>
   <instrumentation android:name="io.qyh.wxbook.ConsoleUi" android:targetPackage="io.qyh.wxbook"/>
   <instrumentation android:name="io.qyh.wxbook.DayDialogs" android:targetPackage="io.qyh.wxbook"/>
+  <instrumentation android:name="io.qyh.wxbook.BackupChecks" android:targetPackage="io.qyh.wxbook"/>
+  <instrumentation android:name="io.qyh.wxbook.BackupFlow" android:targetPackage="io.qyh.wxbook"/>
 </manifest>
